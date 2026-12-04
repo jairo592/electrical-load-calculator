@@ -2595,8 +2595,34 @@
     }
 
     async function renderPdfPagesToJpegBase64(file, pageSpecStr) {
-      const pdfjsLib = await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.60/pdf.min.mjs");
-      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.60/pdf.worker.min.mjs";
+      const cdnUrls = [
+        {
+          lib: "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs",
+          worker: "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs"
+        },
+        {
+          lib: "https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.min.mjs",
+          worker: "https://unpkg.com/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs"
+        }
+      ];
+
+      let pdfjsLib = null;
+      let lastImportErr = null;
+      for (const src of cdnUrls) {
+        try {
+          const mod = await import(src.lib);
+          mod.GlobalWorkerOptions.workerSrc = src.worker;
+          pdfjsLib = mod;
+          break;
+        } catch (err) {
+          lastImportErr = err;
+        }
+      }
+
+      if (!pdfjsLib) {
+        throw new Error(`Could not load PDF.js from CDN (${lastImportErr?.message || "network blocked"}). Upload a PNG/JPG screenshot of the PDF page instead.`);
+      }
+
       const buf = await file.arrayBuffer();
       const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
       const total = pdf.numPages;
