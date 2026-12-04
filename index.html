@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <!-- Viewport & Typography -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Industrial Electrical Load &amp; UL 508A Per-Phase MCA Calculator</title>
@@ -63,10 +62,8 @@
   </style>
 </head>
 <body class="min-h-screen antialiased">
-  <!-- Main Application Shell -->
   <div id="app" class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
 
-    <!-- Top Header Bar -->
     <header class="bg-slate-900 text-white rounded-xl p-4 sm:p-5 shadow-md flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
       <div>
         <div class="flex flex-wrap items-center gap-2">
@@ -81,7 +78,6 @@
         </p>
       </div>
 
-      <!-- Project File & JSON/AI Import Actions -->
       <div class="flex flex-wrap items-center gap-2 no-print">
         <button id="btn-new-project" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition cursor-pointer">
           New
@@ -103,7 +99,6 @@
       </div>
     </header>
 
-    <!-- Toast / Status Message Box -->
     <div id="status-banner" class="hidden rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3" role="status">
       <span id="status-banner-text"></span>
       <button id="btn-dismiss-banner" type="button" class="text-xs font-bold px-2 py-1 rounded bg-white/70 hover:bg-white text-slate-800 cursor-pointer">Dismiss</button>
@@ -691,9 +686,7 @@
     </section>
   </div>
 
-  <!-- ===================================================================== -->
-  <!-- MODAL DIALOGS (SINGLE EDIT, BULK EDIT, FULL NAMEPLATE, AI/JSON IMPORT) -->
-  <!-- ===================================================================== -->
+  <!-- Modal Dialogs -->
   <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div id="modal-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-200 pb-3">
@@ -707,7 +700,7 @@
 
   <!-- Live AI Worker Progress Modal -->
   <div id="ai-progress-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-4">
-    <div class="bg-slate-900 text-white rounded-2xl shadow-2xl border border-emerald-500/40 w-full max-w-lg p-5 space-y-4">
+    <div id="ai-progress-card" class="bg-slate-900 text-white rounded-2xl shadow-2xl border border-emerald-500/40 w-full max-w-lg p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2.5">
           <span class="w-3 h-3 rounded-full bg-emerald-400 ai-pulse inline-block"></span>
@@ -726,7 +719,7 @@
 
       <div>
         <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-1.5">Live Activity Log</div>
-        <pre id="ai-prog-log" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs mono text-slate-200 h-36 overflow-y-auto whitespace-pre-wrap"></pre>
+        <pre id="ai-prog-log" class="bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs mono text-slate-200 h-36 overflow-y-auto whitespace-pre-wrap select-text"></pre>
       </div>
 
       <div class="flex justify-end pt-1">
@@ -783,6 +776,7 @@
       projectTitle: "[Untitled]",
       sessionGeminiApiKey: "",
       aiJobCancelled: false,
+      activeAiController: null,
       motorInventory: [],
       genericInventory: [],
       controlInventory: [],
@@ -858,7 +852,6 @@
       document.getElementById("modal-backdrop").classList.add("hidden");
     }
 
-    // Live AI Progress Modal Helpers
     function openAiProgressModal(titleText = "AI Drawing Agent Working...") {
       state.aiJobCancelled = false;
       document.querySelector("#ai-progress-backdrop h3").textContent = titleText;
@@ -1796,7 +1789,7 @@
         const bodyHtml = `
           <p class="text-xs sm:text-sm text-slate-700"><strong>${escapeHtml(fileName)}</strong> has <strong>${totalPages}</strong> page(s).</p>
           <p class="text-xs text-slate-500">Enter page numbers to render &amp; analyze (e.g. <code>1, 3-5</code> or <code>all</code>):</p>
-          <input id="pdf-pages-input" type="text" value="${escapeAttr(defaultSpec)}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm mono" />
+          <input id="pdf-pages-input" type="text" value="${escapeAttr(defaultSpec)}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm mono select-text" />
         `;
         openModal("Select PDF Pages for AI Extraction", bodyHtml, [
           { label: "Start AI Extraction", className: "px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold cursor-pointer", onClick: () => {
@@ -1806,6 +1799,8 @@
           }},
           { label: "Cancel", onClick: () => { closeModal(); resolve(null); } }
         ]);
+        const inp = document.getElementById("pdf-pages-input");
+        if (inp) { inp.focus(); inp.select(); }
       });
     }
 
@@ -1816,6 +1811,30 @@
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+    }
+
+    async function fetchGeminiJsonWithTimeout(url, bodyObj, timeoutMs = 45000) {
+      const controller = new AbortController();
+      state.activeAiController = controller;
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(bodyObj),
+          signal: controller.signal
+        });
+        const data = await resp.json().catch(() => ({}));
+        return { ok: resp.ok, status: resp.status, data };
+      } catch (err) {
+        if (err?.name === "AbortError") {
+          throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s. Try selecting fewer PDF pages or check network connectivity.`);
+        }
+        throw new Error(`Network request failed (${err?.message || "Failed to fetch"}). Check API key, browser extensions/proxy/CORS, or use 'Import AI / Extraction JSON'.`);
+      } finally {
+        clearTimeout(timer);
+        if (state.activeAiController === controller) state.activeAiController = null;
+      }
     }
 
     async function startAiDrawingFlowWithFile(file, apiKey) {
@@ -1829,7 +1848,6 @@
           const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
           const totalPages = pdf.numPages;
 
-          // Temporarily pause progress overlay while asking user which pages to render
           closeAiProgressModal();
           const chosenPages = await promptPdfPagesModal(totalPages, file.name);
           if (!chosenPages) { showBanner("PDF import cancelled.", "info"); return; }
@@ -1877,16 +1895,12 @@ Rules:
           setAiProgress(pct, `Stage 2: Gemini Vision analyzing (${mId})...`, `Sending ${imageParts.length} image(s) to Gemini API`, `Querying model '${mId}'...`);
 
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${mId}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          const resp = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              contents: [{ role: "user", parts: [...imageParts, { text: promptText }] }],
-              generationConfig: { response_mime_type: "application/json", temperature: 0.0 }
-            })
+          const { ok, status, data } = await fetchGeminiJsonWithTimeout(url, {
+            contents: [{ role: "user", parts: [...imageParts, { text: promptText }] }],
+            generationConfig: { response_mime_type: "application/json", temperature: 0.0 }
           });
-          const data = await resp.json();
-          if (resp.ok) {
+
+          if (ok) {
             const rawTxt = data.candidates?.[0]?.content?.parts?.[0]?.text;
             if (rawTxt) {
               extractedObj = JSON.parse(rawTxt);
@@ -1894,8 +1908,8 @@ Rules:
               break;
             }
           } else {
-            lastErrMsg = data?.error?.message || `HTTP ${resp.status}`;
-            setAiProgress(pct, `Stage 2: ${mId} returned ${resp.status}`, lastErrMsg, `Model '${mId}' failed: ${lastErrMsg}`);
+            lastErrMsg = data?.error?.message || `HTTP ${status}`;
+            setAiProgress(pct, `Stage 2: ${mId} returned ${status}`, lastErrMsg, `Model '${mId}' failed: ${lastErrMsg}`);
           }
         }
 
@@ -1951,6 +1965,22 @@ Rules:
       const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>UL 508A Load Report</title><style>body{font-family:Inter,Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:32px}.wrap{max-width:960px;margin:0 auto;background:#fff;padding:28px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.06)}pre{background:#0b1120;color:#22c55e;padding:16px;border-radius:8px;font-family:monospace}table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}th,td{border-bottom:1px solid #e2e8f0;padding:8px;text-align:left}th{background:#f1f5f9}</style></head><body><div class="wrap"><h1>Electrical Load &amp; UL 508A Sizing Report</h1><p><strong>Main Supply:</strong> ${escapeHtml(supplyStr)}</p><h2>UL 508A Title Block</h2><pre>${escapeHtml(getRenderedNameplateText())}</pre><h2>Summary</h2><table><tr><th>Panel FLA</th><td>${escapeHtml(document.getElementById("metric-fla").textContent)}</td></tr><tr><th>Largest Motor FLA</th><td>${escapeHtml(document.getElementById("metric-largest-motor").textContent)}</td></tr><tr><th>Governing MCA</th><td>${escapeHtml(document.getElementById("metric-mca").textContent)}</td></tr><tr><th>Phase Conductor</th><td>${escapeHtml(document.getElementById("metric-wire-phase").textContent)}</td></tr><tr><th>Neutral Conductor</th><td>${escapeHtml(document.getElementById("metric-wire-neutral").textContent)}</td></tr><tr><th>Main Circuit Breaker</th><td>${escapeHtml(document.getElementById("metric-main-cb").textContent)}</td></tr><tr><th>Max Feeder OCPD Ceiling</th><td>${escapeHtml(document.getElementById("metric-max-ocpd").textContent)}</td></tr></table></div></body></html>`;
       downloadTextFile("electrical_load_report.html", "text/html;charset=utf-8;", html);
       showBanner("Exported electrical_load_report.html", "info");
+    }
+
+    function bindSwipeSafeBackdropClose(backdropEl, onBackdropClick) {
+      let downOnBackdrop = false;
+      backdropEl.addEventListener("pointerdown", (e) => {
+        downOnBackdrop = (e.target === backdropEl);
+      });
+      backdropEl.addEventListener("pointerup", (e) => {
+        const upOnBackdrop = (e.target === backdropEl);
+        const wasBackdropTap = downOnBackdrop && upOnBackdrop;
+        downOnBackdrop = false;
+        if (wasBackdropTap) onBackdropClick(e);
+      });
+      backdropEl.addEventListener("pointercancel", () => {
+        downOnBackdrop = false;
+      });
     }
 
     function initApp() {
@@ -2079,6 +2109,10 @@ Rules:
 
       document.getElementById("btn-ai-cancel").addEventListener("click", () => {
         state.aiJobCancelled = true;
+        if (state.activeAiController) {
+          state.activeAiController.abort();
+          state.activeAiController = null;
+        }
         closeAiProgressModal();
       });
 
@@ -2107,7 +2141,16 @@ Rules:
       document.getElementById("btn-print-report").addEventListener("click", () => window.print());
       document.getElementById("btn-dismiss-banner").addEventListener("click", () => document.getElementById("status-banner").classList.add("hidden"));
       document.getElementById("btn-modal-close").addEventListener("click", closeModal);
-      document.getElementById("modal-backdrop").addEventListener("click", (e) => { if (e.target.id === "modal-backdrop") closeModal(); });
+
+      bindSwipeSafeBackdropClose(document.getElementById("modal-backdrop"), closeModal);
+      bindSwipeSafeBackdropClose(document.getElementById("ai-progress-backdrop"), () => {
+        state.aiJobCancelled = true;
+        if (state.activeAiController) {
+          state.activeAiController.abort();
+          state.activeAiController = null;
+        }
+        closeAiProgressModal();
+      });
 
       syncFeedControls();
     }
