@@ -1371,19 +1371,37 @@
       const m = state.motorInventory[idx]; if (!m) return;
       const allowed = getAllowedPhases();
       const bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div><label class="block text-xs font-semibold mb-1">Inventory Category</label><select id="em-cat" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold text-blue-900"><option value="motor" selected>Motor Load</option><option value="generic">Generic / Feeder CB / Xfmr</option><option value="control">Isolated Control Load</option></select></div>
         <div><label class="block text-xs font-semibold mb-1">Input Type</label><select id="em-type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"><option value="fla" ${m.type === "fla" ? "selected" : ""}>Nameplate FLA</option><option value="power" ${m.type === "power" ? "selected" : ""}>Power Rating</option></select></div>
         <div><label class="block text-xs font-semibold mb-1">Phase Config</label><select id="em-phase" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">${allowed.map((p) => `<option value="${escapeAttr(p)}" ${m.phase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}</select></div>
         <div><label class="block text-xs font-semibold mb-1">Value</label><input id="em-val" type="number" step="any" value="${escapeAttr(m.p_val)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" /></div>
         <div><label class="block text-xs font-semibold mb-1">Power Unit</label><select id="em-unit" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"><option value="HP" ${m.unit === "HP" ? "selected" : ""}>HP</option><option value="kW" ${m.unit === "kW" ? "selected" : ""}>kW</option><option value="W" ${m.unit === "W" ? "selected" : ""}>W</option></select></div>
         <div><label class="block text-xs font-semibold mb-1">Quantity</label><input id="em-qty" type="number" min="1" value="${m.qty}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" /></div>
         <div><label class="block text-xs font-semibold mb-1">PF / Eff</label><div class="grid grid-cols-2 gap-2"><input id="em-pf" type="number" step="0.01" min="0.05" max="1" value="${m.pf ?? 0.85}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm mono" /><input id="em-eff" type="number" step="0.01" min="0.05" max="1" value="${m.eff ?? 0.90}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm mono" /></div></div>
+        <div><label class="block text-xs font-semibold mb-1">Control Bus (If Control)</label><input id="em-bus" type="text" value="24 VDC" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" /></div>
         <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Description</label><input id="em-desc" type="text" value="${escapeAttr(m.custom_prefix || "")}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" /></div>
       </div>`;
-      openModal("Edit Motor Load", bodyHtml, [
+      openModal("Edit / Reclassify Motor Load", bodyHtml, [
         { label: "Save", className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer", onClick: () => {
+          const targetCat = document.getElementById("em-cat").value;
           const type = document.getElementById("em-type").value, pVal = parseFloat(document.getElementById("em-val").value), qty = parseInt(document.getElementById("em-qty").value, 10);
           if (!(pVal > 0) || !(qty >= 1)) return showBanner("Invalid motor edit values.", "error");
-          state.motorInventory[idx] = { ...m, type, phase: document.getElementById("em-phase").value, p_val: pVal, unit: type === "power" ? document.getElementById("em-unit").value : "Amps (FLA)", qty, pf: parseFloat(document.getElementById("em-pf").value) || 0.85, eff: parseFloat(document.getElementById("em-eff").value) || 0.90, custom_prefix: document.getElementById("em-desc").value.trim() };
+          const desc = document.getElementById("em-desc").value.trim(), phase = document.getElementById("em-phase").value;
+          state.motorInventory.splice(idx, 1); state.selectedMotors.clear();
+          if (targetCat === "motor") {
+            state.motorInventory.push({ type, phase, p_val: pVal, unit: type === "power" ? document.getElementById("em-unit").value : "Amps (FLA)", qty, pf: parseFloat(document.getElementById("em-pf").value) || 0.85, eff: parseFloat(document.getElementById("em-eff").value) || 0.90, custom_prefix: desc, is_motor: true });
+          } else if (targetCat === "control") {
+            try {
+              const parsedBus = parseControlBus(document.getElementById("em-bus").value);
+              const u = type === "fla" ? "Amps" : (document.getElementById("em-unit").value === "kW" ? "W" : document.getElementById("em-unit").value);
+              const v = type === "power" && document.getElementById("em-unit").value === "HP" ? pVal * 746 : (type === "power" && document.getElementById("em-unit").value === "kW" ? pVal * 1000 : pVal);
+              state.controlInventory.push({ bus: parsedBus.bus, volts: parsedBus.volts, isAc: parsedBus.isAc, val: v, unit: u === "HP" ? "W" : u, qty, desc: desc || `${parsedBus.bus} Control Device` });
+            } catch (err) { return showBanner(err.message, "error"); }
+          } else {
+            const u = type === "fla" ? "Amps (FLA)" : (document.getElementById("em-unit").value === "HP" ? "W" : document.getElementById("em-unit").value);
+            const v = type === "power" && document.getElementById("em-unit").value === "HP" ? pVal * 746 : pVal;
+            state.genericInventory.push({ custom_prefix: desc, load_type: "Other Static Load", phase, p_val: v, unit: u, qty, continuous: "NO", sec_volts: 120, sec_phase: "1-Phase (2-Wire)", is_motor: false });
+          }
           closeModal(); recalculateAll();
         }},
         { label: "Cancel", onClick: closeModal }
@@ -1415,19 +1433,36 @@
       const g = state.genericInventory[idx]; if (!g) return;
       const allowed = getAllowedPhases(), gTypes = ["Heater (Resistive)", "Feeder Breaker (Sub-Feed)", "Transformer", "Power Supply", "Lighting/Receptacle", "Other Static Load"];
       const bodyHtml = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div><label class="block text-xs font-semibold mb-1">Inventory Category</label><select id="eg-cat" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold text-blue-900"><option value="generic" selected>Generic / Feeder CB / Xfmr</option><option value="motor">Motor Load</option><option value="control">Isolated Control Load</option></select></div>
         <div><label class="block text-xs font-semibold mb-1">Load Type</label><select id="eg-type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">${gTypes.map((t) => `<option value="${escapeAttr(t)}" ${g.load_type === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select></div>
         <div><label class="block text-xs font-semibold mb-1">Phase Config</label><select id="eg-phase" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">${allowed.map((p) => `<option value="${escapeAttr(p)}" ${g.phase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}</select></div>
         <div><label class="block text-xs font-semibold mb-1">Rating</label><input id="eg-val" type="number" step="any" value="${escapeAttr(g.p_val)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" /></div>
         <div><label class="block text-xs font-semibold mb-1">Unit</label><select id="eg-unit" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">${["kW", "W", "kVA", "VA", "Amps (FLA)"].map((u) => `<option value="${escapeAttr(u)}" ${g.unit === u ? "selected" : ""}>${escapeHtml(u)}</option>`).join("")}</select></div>
         <div><label class="block text-xs font-semibold mb-1">Quantity</label><input id="eg-qty" type="number" min="1" value="${g.qty}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" /></div>
         <div><label class="block text-xs font-semibold mb-1">Continuous Duty?</label><select id="eg-cont" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"><option value="YES" ${g.continuous === "YES" ? "selected" : ""}>YES (125%)</option><option value="NO" ${g.continuous === "NO" ? "selected" : ""}>NO (100%)</option></select></div>
+        <div><label class="block text-xs font-semibold mb-1">Control Bus (If Control)</label><input id="eg-bus" type="text" value="120 VAC" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" /></div>
         <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Description</label><input id="eg-desc" type="text" value="${escapeAttr(g.custom_prefix || "")}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" /></div>
       </div>`;
-      openModal("Edit Generic / Feeder Breaker / Transformer Load", bodyHtml, [
+      openModal("Edit / Reclassify Generic / Feeder Breaker / Transformer Load", bodyHtml, [
         { label: "Save", className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer", onClick: () => {
+          const targetCat = document.getElementById("eg-cat").value;
           const pVal = parseFloat(document.getElementById("eg-val").value), qty = parseInt(document.getElementById("eg-qty").value, 10);
           if (!(pVal > 0) || !(qty >= 1)) return showBanner("Invalid load edit values.", "error");
-          state.genericInventory[idx] = { ...g, load_type: document.getElementById("eg-type").value, phase: document.getElementById("eg-phase").value, p_val: pVal, unit: document.getElementById("eg-unit").value, qty, continuous: document.getElementById("eg-cont").value, custom_prefix: document.getElementById("eg-desc").value.trim() };
+          const desc = document.getElementById("eg-desc").value.trim(), phase = document.getElementById("eg-phase").value, unit = document.getElementById("eg-unit").value;
+          state.genericInventory.splice(idx, 1); state.selectedGenerics.clear();
+          if (targetCat === "generic") {
+            state.genericInventory.push({ ...g, load_type: document.getElementById("eg-type").value, phase, p_val: pVal, unit, qty, continuous: document.getElementById("eg-cont").value, custom_prefix: desc });
+          } else if (targetCat === "motor") {
+            const isFla = unit === "Amps (FLA)";
+            state.motorInventory.push({ type: isFla ? "fla" : "power", phase, p_val: pVal, unit: isFla ? "Amps (FLA)" : (unit === "kVA" ? "kW" : (unit === "VA" ? "W" : unit)), qty, pf: 0.85, eff: 0.90, custom_prefix: desc, is_motor: true });
+          } else {
+            try {
+              const parsedBus = parseControlBus(document.getElementById("eg-bus").value);
+              const cUnit = unit === "Amps (FLA)" ? "Amps" : (unit === "kW" ? "W" : (unit === "kVA" ? "VA" : unit));
+              const cVal = unit === "kW" || unit === "kVA" ? pVal * 1000 : pVal;
+              state.controlInventory.push({ bus: parsedBus.bus, volts: parsedBus.volts, isAc: parsedBus.isAc, val: cVal, unit: cUnit, qty, desc: desc || `${parsedBus.bus} Control Device` });
+            } catch (err) { return showBanner(err.message, "error"); }
+          }
           closeModal(); recalculateAll();
         }},
         { label: "Cancel", onClick: closeModal }
@@ -1438,6 +1473,8 @@
       const idxs = Array.from(state.selectedGenerics); if (!idxs.length) return showBanner("Select one or more generic/feeder rows first.", "warn");
       const allowed = [KEEP_EXISTING, ...getAllowedPhases()], gTypes = [KEEP_EXISTING, "Heater (Resistive)", "Feeder Breaker (Sub-Feed)", "Transformer", "Power Supply", "Lighting/Receptacle", "Other Static Load"];
       const bodyHtml = `<p class="text-xs text-slate-600">Updating <strong>${idxs.length}</strong> load row(s).</p><div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div><label class="block text-xs font-semibold mb-1">Convert Inventory Category</label><select id="bg-cat" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-semibold text-blue-900"><option value="${KEEP_EXISTING}" selected>${KEEP_EXISTING}</option><option value="motor">Move to Motor Loads</option><option value="control">Move to Isolated Control Loads</option></select></div>
+        <div><label class="block text-xs font-semibold mb-1">Control Bus (If Moving to Control)</label><input id="bg-bus" type="text" value="120 VAC" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" /></div>
         <div><label class="block text-xs font-semibold mb-1">Load Type</label><select id="bg-type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">${gTypes.map((t) => `<option value="${escapeAttr(t)}">${escapeHtml(t)}</option>`).join("")}</select></div>
         <div><label class="block text-xs font-semibold mb-1">Phase Configuration</label><select id="bg-phase" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">${allowed.map((p) => `<option value="${escapeAttr(p)}">${escapeHtml(p)}</option>`).join("")}</select></div>
         <div><label class="block text-xs font-semibold mb-1">Continuous Duty</label><select id="bg-cont" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"><option value="${KEEP_EXISTING}">${KEEP_EXISTING}</option><option value="YES">YES (125%)</option><option value="NO">NO (100%)</option></select></div>
@@ -1445,9 +1482,27 @@
       </div>`;
       openModal(`Bulk Edit ${idxs.length} Load(s)`, bodyHtml, [
         { label: "Apply Bulk Edit", className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer", onClick: () => {
-          const tVal = document.getElementById("bg-type").value, phVal = document.getElementById("bg-phase").value, cVal = document.getElementById("bg-cont").value, qRaw = document.getElementById("bg-qty").value.trim(), qVal = qRaw ? parseInt(qRaw, 10) : null;
+          const moveCat = document.getElementById("bg-cat").value, tVal = document.getElementById("bg-type").value, phVal = document.getElementById("bg-phase").value, cVal = document.getElementById("bg-cont").value, qRaw = document.getElementById("bg-qty").value.trim(), qVal = qRaw ? parseInt(qRaw, 10) : null;
           if (qVal !== null && !(qVal >= 1)) return showBanner("Quantity must be >= 1.", "error");
-          idxs.forEach((i) => { const g = state.genericInventory[i]; if (!g) return; if (tVal !== KEEP_EXISTING) g.load_type = tVal; if (phVal !== KEEP_EXISTING) g.phase = phVal; if (cVal !== KEEP_EXISTING) g.continuous = cVal; if (qVal !== null) g.qty = qVal; });
+          let parsedBus = null;
+          if (moveCat === "control") { try { parsedBus = parseControlBus(document.getElementById("bg-bus").value); } catch (err) { return showBanner(err.message, "error"); } }
+          const sortedDesc = [...idxs].sort((a, b) => b - a);
+          sortedDesc.forEach((i) => {
+            const g = state.genericInventory[i]; if (!g) return;
+            const nextPh = phVal !== KEEP_EXISTING ? phVal : g.phase, nextQty = qVal !== null ? qVal : g.qty;
+            if (moveCat === "motor") {
+              state.genericInventory.splice(i, 1); const isFla = g.unit === "Amps (FLA)";
+              state.motorInventory.push({ type: isFla ? "fla" : "power", phase: nextPh, p_val: g.p_val, unit: isFla ? "Amps (FLA)" : (g.unit === "kVA" ? "kW" : (g.unit === "VA" ? "W" : g.unit)), qty: nextQty, pf: 0.85, eff: 0.90, custom_prefix: g.custom_prefix || "", is_motor: true });
+            } else if (moveCat === "control" && parsedBus) {
+              state.genericInventory.splice(i, 1);
+              const cUnit = g.unit === "Amps (FLA)" ? "Amps" : (g.unit === "kW" ? "W" : (g.unit === "kVA" ? "VA" : g.unit));
+              const cVal = g.unit === "kW" || g.unit === "kVA" ? g.p_val * 1000 : g.p_val;
+              state.controlInventory.push({ bus: parsedBus.bus, volts: parsedBus.volts, isAc: parsedBus.isAc, val: cVal, unit: cUnit, qty: nextQty, desc: g.custom_prefix || `${parsedBus.bus} Control Device` });
+            } else {
+              if (tVal !== KEEP_EXISTING) g.load_type = tVal; if (phVal !== KEEP_EXISTING) g.phase = phVal; if (cVal !== KEEP_EXISTING) g.continuous = cVal; if (qVal !== null) g.qty = qVal;
+            }
+          });
+          if (moveCat !== KEEP_EXISTING) state.selectedGenerics.clear();
           closeModal(); recalculateAll();
         }},
         { label: "Cancel", onClick: closeModal }
@@ -1730,12 +1785,20 @@
     }
 
     function openApiKeyModal(onSuccessCallback) {
-      const bodyHtml = `<p class="text-xs text-slate-600">Enter your Gemini API key (kept only in memory for this browser session):</p><input id="gemini-key-input" type="password" value="${escapeAttr(state.sessionGeminiApiKey)}" placeholder="AIza..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm mono" />`;
-      openModal("Gemini API Key Required", bodyHtml, [
-        { label: "Continue to Drawing Picker", className: "px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold cursor-pointer", onClick: () => {
+      const savedUser = state.sessionUserName || "";
+      const bodyHtml = `<p class="text-xs text-slate-600">Log in with your name/email and session Gemini API key (held only in memory for this tab):</p>
+        <div class="space-y-2.5">
+          <div><label class="block text-xs font-semibold mb-1">User / Engineer Name (Optional)</label><input id="gemini-user-input" type="text" value="${escapeAttr(savedUser)}" placeholder="e.g. jairo@company.com" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Gemini API Key</label><input id="gemini-key-input" type="password" value="${escapeAttr(state.sessionGeminiApiKey)}" placeholder="AIza..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm mono" /></div>
+        </div>`;
+      openModal("AI Session Login & API Key", bodyHtml, [
+        { label: "Log In & Pick Drawing", className: "px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold cursor-pointer", onClick: () => {
+          const u = (document.getElementById("gemini-user-input")?.value || "").trim();
           const k = document.getElementById("gemini-key-input").value.trim();
-          if (!k) return showBanner("Please enter a valid API key.", "warn");
-          state.sessionGeminiApiKey = k; closeModal(); if (onSuccessCallback) onSuccessCallback();
+          if (!k) return showBanner("Please enter a valid Gemini API key.", "warn");
+          state.sessionUserName = u; state.sessionGeminiApiKey = k;
+          if (u) showBanner(`Logged in for AI session as ${u}.`, "info");
+          closeModal(); if (onSuccessCallback) onSuccessCallback();
         }},
         { label: "Cancel", onClick: closeModal }
       ]);
