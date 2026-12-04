@@ -1,0 +1,3120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Viewport & Typography -->
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Industrial Electrical Load &amp; UL 508A Per-Phase MCA Calculator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .cad-screen {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      background-color: #0b1120;
+      color: #22c55e;
+      border: 2px solid #16a34a;
+      box-shadow: inset 0 0 24px rgba(22, 163, 74, 0.12);
+    }
+    .tab-btn.active-tab {
+      background-color: #1e3a8a;
+      color: #ffffff;
+      border-color: #1e3a8a;
+    }
+    .row-selected {
+      background-color: #dbeafe !important;
+    }
+    canvas.scope-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background-color: #0b1120;
+      border-radius: 0.5rem;
+    }
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background-color: #ffffff;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <!-- Main Application Shell -->
+  <div id="app" class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
+
+    <!-- Top Header Bar -->
+    <header class="bg-slate-900 text-white rounded-xl p-4 sm:p-5 shadow-md flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-600 text-white tracking-wide">NEC &amp; UL 508A</span>
+          <span class="text-xs text-slate-300 mono" id="project-status-badge">Project: [Untitled]</span>
+        </div>
+        <h1 class="text-lg sm:text-2xl font-bold tracking-tight mt-1">
+          Industrial Electrical Load &amp; Per-Phase MCA Calculator
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 mt-0.5">
+          Vector Phasor Summation · NEC 215/220/240/310/430/450 · UL 508A Sec. 28/30/31/32/42/52 · Client-Side Web Engine
+        </p>
+      </div>
+
+      <!-- Project File & JSON/AI Import Actions -->
+      <div class="flex flex-wrap items-center gap-2 no-print">
+        <button id="btn-new-project" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition cursor-pointer">
+          New
+        </button>
+        <button id="btn-open-json" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition cursor-pointer">
+          Open .JSON
+        </button>
+        <button id="btn-save-json" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold transition cursor-pointer">
+          Save .JSON
+        </button>
+        <button id="btn-ai-import-drawing" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition cursor-pointer">
+          AI Import Drawing...
+        </button>
+        <button id="btn-import-ai-json" type="button" class="px-3 py-2 text-xs sm:text-sm font-medium rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition cursor-pointer">
+          Import AI / Extraction JSON
+        </button>
+        <input id="file-json-input" type="file" accept=".json,application/json" class="hidden" />
+        <input id="file-drawing-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp" class="hidden" />
+      </div>
+    </header>
+
+    <!-- Toast / Status Message Box (replaces alert/confirm) -->
+    <div id="status-banner" class="hidden rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3" role="status">
+      <span id="status-banner-text"></span>
+      <button id="btn-dismiss-banner" type="button" class="text-xs font-bold px-2 py-1 rounded bg-white/70 hover:bg-white text-slate-800 cursor-pointer">Dismiss</button>
+    </div>
+
+    <!-- Section 1: Main Feed Supply Configuration -->
+    <section class="bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-blue-900">
+          1. Main Feed Supply Configuration
+        </h2>
+        <span id="derived-voltage-info" class="text-xs sm:text-sm font-medium text-slate-600 mono">
+          (480Y/277VAC 3PH 4W | V_LN: 277.13 V)
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <!-- Quick Preset -->
+        <div class="lg:col-span-4">
+          <label for="feed-preset" class="block text-xs font-semibold text-slate-700 mb-1">Quick Feed Preset</label>
+          <select id="feed-preset" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none"></select>
+        </div>
+
+        <!-- Feed Topology -->
+        <div class="lg:col-span-4">
+          <label for="feed-mode" class="block text-xs font-semibold text-slate-700 mb-1">Feed Topology</label>
+          <select id="feed-mode" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none">
+            <option value="3-Phase">3-Phase</option>
+            <option value="1-Phase (Line-to-Neutral)">1-Phase (Line-to-Neutral)</option>
+            <option value="1-Phase (Line-to-Line)">1-Phase (Line-to-Line)</option>
+            <option value="1-Phase (Split-Phase L1-L2)">1-Phase (Split-Phase L1-L2)</option>
+          </select>
+        </div>
+
+        <!-- Voltage Input -->
+        <div class="lg:col-span-2">
+          <label id="lbl-voltage-prompt" for="system-voltage" class="block text-xs font-semibold text-slate-700 mb-1">Line-to-Line Volts (V_LL)</label>
+          <input id="system-voltage" type="number" step="any" min="1" value="480" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm mono text-slate-900 focus:border-blue-600 focus:bg-white focus:outline-none" />
+        </div>
+
+        <!-- Neutral Toggle -->
+        <div class="lg:col-span-2 flex items-center h-[38px] px-2 rounded-lg bg-slate-50 border border-slate-200">
+          <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-800 cursor-pointer select-none w-full">
+            <input id="has-neutral" type="checkbox" checked class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 cursor-pointer" />
+            <span>Neutral Present</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Incompatibility Warning Banner -->
+      <div id="feed-incompat-banner" class="hidden rounded-lg bg-red-50 border border-red-300 px-3.5 py-2.5 text-xs sm:text-sm text-red-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <span id="feed-incompat-text" class="font-medium"></span>
+        <button id="btn-auto-fix-phases" type="button" class="shrink-0 px-3 py-1.5 rounded-md bg-red-700 hover:bg-red-800 text-white text-xs font-semibold transition cursor-pointer">
+          Reassign Incompatible to Valid Phase
+        </button>
+      </div>
+    </section>
+
+    <!-- Section 2: Tabbed Load & Engineering Interface -->
+    <section class="bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-blue-900">
+          2. Loads, Budgets, Waveforms &amp; Nameplate
+        </h2>
+        <span class="text-xs text-slate-500 hidden sm:inline">Tip: Click a row to select · Shift/Ctrl+Click for Bulk Edit</span>
+      </div>
+
+      <!-- Tab Navigation Strip -->
+      <div id="tab-strip" class="flex flex-wrap gap-2 no-print" role="tablist">
+        <button type="button" data-tab="motors" class="tab-btn active-tab px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 transition cursor-pointer">
+          Motor Loads (3Ø &amp; 1Ø)
+        </button>
+        <button type="button" data-tab="generic" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          Generic, Feeder CB &amp; Xfmr Loads
+        </button>
+        <button type="button" data-tab="control" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          Control Power Budgets (Isolated)
+        </button>
+        <button type="button" data-tab="transformers" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          Xfmr Protection (UL 508A)
+        </button>
+        <button type="button" data-tab="waveforms" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          Waveforms &amp; Phase Shift
+        </button>
+        <button type="button" data-tab="titleblock" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+          UL 508A Title Block
+        </button>
+      </div>
+
+      <!-- TAB 1: MOTOR LOADS -->
+      <div id="panel-motors" class="tab-panel space-y-4">
+        <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div class="lg:col-span-4">
+              <span class="block text-xs font-semibold text-slate-700 mb-1">Input Method</span>
+              <div class="flex items-center gap-4 h-[38px]">
+                <label class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium cursor-pointer">
+                  <input type="radio" name="m-input-type" value="fla" checked class="text-blue-600 cursor-pointer" />
+                  <span>Nameplate FLA (Preferred)</span>
+                </label>
+                <label class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium cursor-pointer">
+                  <input type="radio" name="m-input-type" value="power" class="text-blue-600 cursor-pointer" />
+                  <span>Power Rating</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="lg:col-span-4">
+              <label for="m-phase" class="block text-xs font-semibold text-slate-700 mb-1">Phase Configuration</label>
+              <select id="m-phase" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"></select>
+            </div>
+
+            <div class="lg:col-span-2">
+              <label id="lbl-m-val" for="m-val" class="block text-xs font-semibold text-slate-700 mb-1">Nameplate FLA (A)</label>
+              <input id="m-val" type="number" step="any" min="0.001" placeholder="e.g. 7.6" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-blue-600 focus:outline-none" />
+            </div>
+
+            <div class="lg:col-span-2">
+              <label for="m-qty" class="block text-xs font-semibold text-slate-700 mb-1">Quantity</label>
+              <input id="m-qty" type="number" step="1" min="1" value="1" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-blue-600 focus:outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div id="m-unit-wrap" class="hidden lg:col-span-2">
+              <label for="m-unit" class="block text-xs font-semibold text-slate-700 mb-1">Power Unit</label>
+              <select id="m-unit" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                <option value="HP" selected>HP</option>
+                <option value="kW">kW</option>
+                <option value="W">W</option>
+              </select>
+            </div>
+
+            <div id="m-pf-wrap" class="lg:col-span-2">
+              <label for="m-pf" class="block text-xs font-semibold text-slate-700 mb-1">Power Factor (PF)</label>
+              <input id="m-pf" type="number" step="0.01" min="0.05" max="1.0" value="0.85" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-blue-600 focus:outline-none" />
+            </div>
+
+            <div id="m-eff-wrap" class="hidden lg:col-span-2">
+              <label for="m-eff" class="block text-xs font-semibold text-slate-700 mb-1">Efficiency (η)</label>
+              <input id="m-eff" type="number" step="0.01" min="0.05" max="1.0" value="0.90" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-blue-600 focus:outline-none" />
+            </div>
+
+            <div id="m-desc-wrap" class="lg:col-span-6">
+              <label for="m-desc" class="block text-xs font-semibold text-slate-700 mb-1">Description / Tag (Optional)</label>
+              <input id="m-desc" type="text" placeholder="e.g. MTR-101 Conveyor Drive" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none" />
+            </div>
+
+            <div class="sm:col-span-2 lg:col-span-2">
+              <button id="btn-add-motor" type="button" class="w-full px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition cursor-pointer">
+                + Add Motor
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Motor Table -->
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-100 text-slate-700 text-xs uppercase">
+              <tr>
+                <th class="px-3 py-2.5 text-left">Motor Description</th>
+                <th class="px-3 py-2.5 text-center">Phase Config</th>
+                <th class="px-3 py-2.5 text-center">Qty</th>
+                <th class="px-3 py-2.5 text-right">Unit FLA (A)</th>
+                <th class="px-3 py-2.5 text-right">Total FLA (A)</th>
+              </tr>
+            </thead>
+            <tbody id="motor-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button id="btn-m-edit" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-medium border border-slate-300 transition cursor-pointer">Edit Selected</button>
+          <button id="btn-m-bulk" type="button" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs sm:text-sm font-medium border border-blue-200 transition cursor-pointer">Bulk Edit Selected...</button>
+          <button id="btn-m-select-all" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium border border-slate-300 transition cursor-pointer">Select All</button>
+          <button id="btn-m-remove" type="button" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs sm:text-sm font-medium border border-red-200 transition cursor-pointer">Remove Selected</button>
+        </div>
+      </div>
+
+      <!-- TAB 2: GENERIC, FEEDER BREAKER & TRANSFORMER LOADS -->
+      <div id="panel-generic" class="tab-panel hidden space-y-4">
+        <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div class="lg:col-span-4">
+              <label for="g-type" class="block text-xs font-semibold text-slate-700 mb-1">Load Type</label>
+              <select id="g-type" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                <option value="Heater (Resistive)">Heater (Resistive)</option>
+                <option value="Feeder Breaker (Sub-Feed)">Feeder Breaker (Sub-Feed)</option>
+                <option value="Transformer">Transformer</option>
+                <option value="Power Supply">Power Supply</option>
+                <option value="Lighting/Receptacle">Lighting/Receptacle</option>
+                <option value="Other Static Load">Other Static Load</option>
+              </select>
+            </div>
+
+            <div class="lg:col-span-4">
+              <label for="g-phase" class="block text-xs font-semibold text-slate-700 mb-1">Phase Configuration</label>
+              <select id="g-phase" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"></select>
+            </div>
+
+            <div class="lg:col-span-2">
+              <label id="lbl-g-val" for="g-val" class="block text-xs font-semibold text-slate-700 mb-1">Load Rating</label>
+              <input id="g-val" type="number" step="any" min="0.001" placeholder="e.g. 10" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-blue-600 focus:outline-none" />
+            </div>
+
+            <div class="lg:col-span-2">
+              <label for="g-unit" class="block text-xs font-semibold text-slate-700 mb-1">Unit</label>
+              <select id="g-unit" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none">
+                <option value="kW" selected>kW</option>
+                <option value="W">W</option>
+                <option value="kVA">kVA</option>
+                <option value="VA">VA</option>
+                <option value="Amps (FLA)">Amps (FLA)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Transformer Secondary Row -->
+          <div id="g-xfmr-row" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end pt-1">
+            <div class="lg:col-span-3">
+              <label for="g-sec-v" class="block text-xs font-semibold text-indigo-900 mb-1">Secondary Voltage (V_sec)</label>
+              <input id="g-sec-v" type="number" step="any" min="1" value="120" class="w-full rounded-lg border border-indigo-300 bg-indigo-50/50 px-3 py-2 text-sm mono focus:border-indigo-600 focus:outline-none" />
+            </div>
+            <div class="lg:col-span-3">
+              <label for="g-sec-ph" class="block text-xs font-semibold text-indigo-900 mb-1">Secondary Phase</label>
+              <select id="g-sec-ph" class="w-full rounded-lg border border-indigo-300 bg-indigo-50/50 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none">
+                <option value="1-Phase (2-Wire)" selected>1-Phase (2-Wire)</option>
+                <option value="3-Phase">3-Phase</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div class="lg:col-span-2">
+              <label for="g-qty" class="block text-xs font-semibold text-slate-700 mb-1">Quantity</label>
+              <input id="g-qty" type="number" step="1" min="1" value="1" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-blue-600 focus:outline-none" />
+            </div>
+
+            <div class="lg:col-span-4">
+              <label for="g-desc" class="block text-xs font-semibold text-slate-700 mb-1">Description / Tag (Optional)</label>
+              <input id="g-desc" type="text" placeholder="e.g. CB-4 Sub-Panel Feed or HTR-1" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-blue-600 focus:outline-none" />
+            </div>
+
+            <div class="lg:col-span-4 flex items-center h-[38px] px-2">
+              <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-800 cursor-pointer select-none">
+                <input id="g-cont" type="checkbox" checked class="w-4 h-4 rounded text-blue-600 cursor-pointer" />
+                <span>Continuous Duty? (≥3 hrs → 125%)</span>
+              </label>
+            </div>
+
+            <div class="lg:col-span-2">
+              <button id="btn-add-generic" type="button" class="w-full px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold transition cursor-pointer">
+                + Add Load
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-100 text-slate-700 text-xs uppercase">
+              <tr>
+                <th class="px-3 py-2.5 text-left">Load Description</th>
+                <th class="px-3 py-2.5 text-center">Phase Config</th>
+                <th class="px-3 py-2.5 text-center">Qty</th>
+                <th class="px-3 py-2.5 text-right">Unit Amps</th>
+                <th class="px-3 py-2.5 text-right">Total Amps</th>
+                <th class="px-3 py-2.5 text-center">Continuous?</th>
+              </tr>
+            </thead>
+            <tbody id="generic-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button id="btn-g-edit" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-medium border border-slate-300 transition cursor-pointer">Edit Selected</button>
+          <button id="btn-g-bulk" type="button" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs sm:text-sm font-medium border border-blue-200 transition cursor-pointer">Bulk Edit Selected...</button>
+          <button id="btn-g-select-all" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium border border-slate-300 transition cursor-pointer">Select All</button>
+          <button id="btn-g-remove" type="button" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs sm:text-sm font-medium border border-red-200 transition cursor-pointer">Remove Selected</button>
+        </div>
+      </div>
+
+      <!-- TAB 3: CONTROL POWER BUDGETS (ISOLATED) -->
+      <div id="panel-control" class="tab-panel hidden space-y-4">
+        <div class="rounded-lg bg-teal-50 border border-teal-200 px-3.5 py-2 text-xs sm:text-sm text-teal-900 font-medium">
+          Isolated Auxiliary Control Budgets (24 VDC, 48 VDC, 5 VDC, 120 VAC, etc.) — Excluded from Main Feeder &amp; MCA Sizing.
+        </div>
+
+        <div class="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+            <div class="lg:col-span-3">
+              <label for="c-bus" class="block text-xs font-semibold text-slate-700 mb-1">Control Bus (or Custom)</label>
+              <input id="c-bus" list="c-bus-presets" value="24 VDC" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-teal-600 focus:outline-none" />
+              <datalist id="c-bus-presets">
+                <option value="24 VDC"></option>
+                <option value="48 VDC"></option>
+                <option value="12 VDC"></option>
+                <option value="5 VDC"></option>
+                <option value="120 VAC"></option>
+                <option value="24 VAC"></option>
+                <option value="230 VAC"></option>
+              </datalist>
+            </div>
+
+            <div class="lg:col-span-2">
+              <label for="c-val" class="block text-xs font-semibold text-slate-700 mb-1">Device Draw</label>
+              <input id="c-val" type="number" step="any" min="0.001" placeholder="e.g. 2.5" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm mono focus:border-teal-600 focus:outline-none" />
+            </div>
+
+            <div class="lg:col-span-2">
+              <label for="c-unit" class="block text-xs font-semibold text-slate-700 mb-1">Unit</label>
+              <select id="c-unit" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none">
+                <option value="Amps" selected>Amps</option>
+                <option value="mA">mA</option>
+                <option value="W">W</option>
+                <option value="VA">VA</option>
+              </select>
+            </div>
+
+            <div class="lg:col-span-1">
+              <label for="c-qty" class="block text-xs font-semibold text-slate-700 mb-1">Qty</label>
+              <input id="c-qty" type="number" step="1" min="1" value="1" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm mono focus:border-teal-600 focus:outline-none" />
+            </div>
+
+            <div class="lg:col-span-2">
+              <label for="c-desc" class="block text-xs font-semibold text-slate-700 mb-1">Description</label>
+              <input id="c-desc" type="text" placeholder="PLC / I/O / HMI" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none" />
+            </div>
+
+            <div class="lg:col-span-2">
+              <button id="btn-add-control" type="button" class="w-full px-3 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold transition cursor-pointer">
+                + Add Control
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="min-w-full divide-y divide-slate-200 text-sm">
+            <thead class="bg-slate-100 text-slate-700 text-xs uppercase">
+              <tr>
+                <th class="px-3 py-2.5 text-center">Voltage Bus</th>
+                <th class="px-3 py-2.5 text-left">Control Device / Tag</th>
+                <th class="px-3 py-2.5 text-center">Qty</th>
+                <th class="px-3 py-2.5 text-center">Rated Input</th>
+                <th class="px-3 py-2.5 text-right">Unit Amps</th>
+                <th class="px-3 py-2.5 text-right">Total Amps</th>
+                <th class="px-3 py-2.5 text-right">Total Power</th>
+              </tr>
+            </thead>
+            <tbody id="control-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button id="btn-c-edit" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-medium border border-slate-300 transition cursor-pointer">Edit Selected</button>
+          <button id="btn-c-bulk" type="button" class="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-900 text-xs sm:text-sm font-medium border border-teal-200 transition cursor-pointer">Bulk Edit Selected...</button>
+          <button id="btn-c-select-all" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium border border-slate-300 transition cursor-pointer">Select All</button>
+          <button id="btn-c-remove" type="button" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 text-xs sm:text-sm font-medium border border-red-200 transition cursor-pointer">Remove Selected</button>
+        </div>
+
+        <!-- Aggregated Per-Bus Summary -->
+        <div class="space-y-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">
+            Aggregated Control Voltage Bus Summary (125% Recommended Supply Margin)
+          </h3>
+          <div class="overflow-x-auto rounded-xl border border-teal-200">
+            <table class="min-w-full divide-y divide-teal-100 text-sm">
+              <thead class="bg-teal-50 text-teal-950 text-xs uppercase">
+                <tr>
+                  <th class="px-3 py-2 text-center">Control Bus</th>
+                  <th class="px-3 py-2 text-center">Line Items</th>
+                  <th class="px-3 py-2 text-right">Connected Current</th>
+                  <th class="px-3 py-2 text-right">Connected Power</th>
+                  <th class="px-3 py-2 text-center">Recommended Min Supply (125%)</th>
+                </tr>
+              </thead>
+              <tbody id="control-bus-tbody" class="divide-y divide-teal-50 bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: TRANSFORMER PROTECTION (UL 508A / NEC 450.3) -->
+      <div id="panel-transformers" class="tab-panel hidden space-y-3">
+        <p class="text-xs sm:text-sm font-semibold text-blue-900">
+          Per-Unit Transformer Overcurrent Protection Schedule — UL 508A Sec. 42 (Tables 42.1 &amp; 42.2) &amp; NEC Table 450.3(B) (≤600 V)
+        </p>
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
+            <thead class="bg-slate-100 text-slate-700 uppercase">
+              <tr>
+                <th class="px-3 py-2 text-left">Transformer</th>
+                <th class="px-3 py-2 text-center">Qty</th>
+                <th class="px-3 py-2 text-center">V_pri / V_sec</th>
+                <th class="px-3 py-2 text-right">I_pri</th>
+                <th class="px-3 py-2 text-right">I_sec</th>
+                <th class="px-3 py-2 text-center">Pri-Only Max (42.1)</th>
+                <th class="px-3 py-2 text-center">Pri+Sec: Pri (42.2)</th>
+                <th class="px-3 py-2 text-center">Pri+Sec: Sec (42.2)</th>
+                <th class="px-3 py-2 text-center">Min Sec Wire (75°C Cu)</th>
+              </tr>
+            </thead>
+            <tbody id="xfmr-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+        <p class="text-xs text-slate-500 italic">
+          * 125%* indicates next higher standard rating permitted per UL 508A Table 42.1/42.2 Note 1 / NEC 450.3(B) Note 1 when current ≥ 9 A.
+        </p>
+      </div>
+
+      <!-- TAB 5: WAVEFORMS & PHASE SHIFT -->
+      <div id="panel-waveforms" class="tab-panel hidden space-y-3">
+        <!-- Waveform Controls -->
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm no-print">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-semibold text-slate-700">Traces:</span>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="wf-a" type="checkbox" checked class="accent-red-600 cursor-pointer" /> <span class="text-red-700 font-medium">Ia</span></label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="wf-b" type="checkbox" checked class="accent-amber-600 cursor-pointer" /> <span class="text-amber-700 font-medium">Ib</span></label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="wf-c" type="checkbox" checked class="accent-blue-600 cursor-pointer" /> <span class="text-blue-700 font-medium">Ic</span></label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="wf-n" type="checkbox" checked class="accent-purple-600 cursor-pointer" /> <span class="text-purple-700 font-medium">In</span></label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input id="wf-vref" type="checkbox" checked class="accent-slate-600 cursor-pointer" /> <span class="text-slate-600 font-medium">V_Ref (0°)</span></label>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="radio" name="wf-scale" value="peak" checked class="cursor-pointer" /> Peak (A_pk)</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="radio" name="wf-scale" value="rms" class="cursor-pointer" /> RMS (A_rms)</label>
+            <span class="text-slate-300">|</span>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="radio" name="wf-cycles" value="1" checked class="cursor-pointer" /> 1 Cycle</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="radio" name="wf-cycles" value="2" class="cursor-pointer" /> 2 Cycles</label>
+            <span class="text-slate-300">|</span>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="radio" name="wf-freq" value="60" checked class="cursor-pointer" /> 60Hz</label>
+            <label class="inline-flex items-center gap-1 cursor-pointer"><input type="radio" name="wf-freq" value="50" class="cursor-pointer" /> 50Hz</label>
+          </div>
+        </div>
+
+        <!-- Dual Responsive Canvases -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 h-[340px]">
+          <div class="lg:col-span-8 h-full rounded-lg border border-slate-700 overflow-hidden">
+            <canvas id="wave-canvas" class="scope-canvas"></canvas>
+          </div>
+          <div class="lg:col-span-4 h-full rounded-lg border border-slate-700 overflow-hidden">
+            <canvas id="phasor-canvas" class="scope-canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- Phase Shift & PF Summary Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs mono">
+          <div id="shift-a" class="font-semibold text-red-700">Ia: 0.00A ∠+0.0° (Δ0.0°, PF 1.00)</div>
+          <div id="shift-b" class="font-semibold text-amber-700">Ib: 0.00A ∠-120.0° (Δ0.0°, PF 1.00)</div>
+          <div id="shift-c" class="font-semibold text-blue-700">Ic: 0.00A ∠+120.0° (Δ0.0°, PF 1.00)</div>
+          <div id="shift-n" class="font-semibold text-purple-700">In: 0.00A ∠+0.0°</div>
+        </div>
+      </div>
+
+      <!-- TAB 6: UL 508A TITLE BLOCK -->
+      <div id="panel-titleblock" class="tab-panel hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div class="lg:col-span-5 bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">UL File #</label>
+                <input id="tb-ul-file" type="text" value="E530405" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm mono" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Job #</label>
+                <input id="tb-job-num" type="text" value="099-26E093" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm mono" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Panel Serial #</label>
+                <input id="tb-serial-num" type="text" value="099-26E093-01" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm mono" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Customer</label>
+                <input id="tb-customer" type="text" value="OXEON" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Date of Manufacture</label>
+                <input id="tb-mfg-date" type="text" value="12/03/2026" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm mono" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Panel Type Rating</label>
+                <select id="tb-enclosure" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm">
+                  <option value="UL TYPE 1">UL TYPE 1</option>
+                  <option value="UL TYPE 3R">UL TYPE 3R</option>
+                  <option value="UL TYPE 4">UL TYPE 4</option>
+                  <option value="UL TYPE 4X" selected>UL TYPE 4X</option>
+                  <option value="UL TYPE 12">UL TYPE 12</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">SCCR</label>
+                <input id="tb-sccr" type="text" value="65kA at 480VAC RMS" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm mono" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Drawings</label>
+                <input id="tb-drawings" type="text" value="099-26E093.1 TO 099-26E093.5" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs sm:text-sm mono" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 no-print">
+              <button id="btn-edit-all-tb" type="button" class="px-3 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+                Edit All Nameplate Info...
+              </button>
+              <button id="btn-copy-tb" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+                Copy Nameplate Text
+              </button>
+            </div>
+
+            <p id="tb-upsize-note" class="text-xs text-amber-800 font-medium"></p>
+          </div>
+
+          <div class="lg:col-span-7">
+            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Live CAD Title Block / Nameplate Preview</label>
+            <pre id="tb-preview" class="cad-screen rounded-xl p-4 sm:p-5 text-xs sm:text-sm leading-relaxed overflow-x-auto whitespace-pre"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: System Electrical & Feeder Sizing Summary -->
+    <section class="bg-white rounded-xl p-4 sm:p-5 shadow-sm border border-slate-200 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <h2 class="text-sm font-bold uppercase tracking-wider text-blue-900">
+          3. System Electrical &amp; Feeder Sizing Summary (NEC / UL 508A)
+        </h2>
+        <div class="flex flex-wrap gap-2 no-print">
+          <button id="btn-export-csv" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+            Export .CSV
+          </button>
+          <button id="btn-export-html" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+            Export HTML Report
+          </button>
+          <button id="btn-print-report" type="button" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+            Print / Save PDF
+          </button>
+        </div>
+      </div>
+
+      <!-- Per-Phase Load Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 text-center">
+          <div id="sum-hdr-a" class="text-xs font-bold uppercase text-emerald-900">Phase A Line</div>
+          <div id="sum-val-a" class="text-base sm:text-lg font-bold text-emerald-700 mono mt-0.5">0.00 A ∠ +0.0°</div>
+        </div>
+        <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 text-center">
+          <div id="sum-hdr-b" class="text-xs font-bold uppercase text-emerald-900">Phase B Line</div>
+          <div id="sum-val-b" class="text-base sm:text-lg font-bold text-emerald-700 mono mt-0.5">0.00 A ∠ -120.0°</div>
+        </div>
+        <div class="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 text-center">
+          <div id="sum-hdr-c" class="text-xs font-bold uppercase text-emerald-900">Phase C Line</div>
+          <div id="sum-val-c" class="text-base sm:text-lg font-bold text-emerald-700 mono mt-0.5">0.00 A ∠ +120.0°</div>
+        </div>
+        <div class="rounded-xl bg-purple-50/80 border border-purple-200 p-3 text-center">
+          <div class="text-xs font-bold uppercase text-purple-900">Neutral Line (I_N)</div>
+          <div id="sum-val-n" class="text-base sm:text-lg font-bold text-purple-700 mono mt-0.5">0.00 A ∠ +0.0°</div>
+        </div>
+      </div>
+
+      <!-- Key Sizing Metrics -->
+      <div class="bg-slate-900 text-white rounded-xl p-4 sm:p-5 divide-y divide-slate-800 text-xs sm:text-sm">
+        <div class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span class="text-slate-300 font-medium">Max Running Line Current (Panel FLA)</span>
+          <span id="metric-fla" class="font-bold text-sky-400 mono text-sm sm:text-base">0.00 A</span>
+        </div>
+        <div class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span class="text-slate-300 font-medium">Largest Motor FLA (UL 508A Marking Callout)</span>
+          <span id="metric-largest-motor" class="font-bold text-cyan-300 mono text-sm sm:text-base">0.00 A</span>
+        </div>
+        <div class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span class="text-slate-300 font-medium">Governing Feeder Minimum Circuit Ampacity (MCA)</span>
+          <span id="metric-mca" class="font-bold text-rose-400 mono text-sm sm:text-base">0.00 A (Phase A)</span>
+        </div>
+        <div class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span class="text-slate-300 font-medium">Phase Conductor (75°C Cu, NEC 310.16 / UL 508A Table 28.1)</span>
+          <span id="metric-wire-phase" class="font-semibold text-emerald-400 mono">N/A</span>
+        </div>
+        <div class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span class="text-slate-300 font-medium">Neutral Conductor (75°C Cu, NEC 220.61 / 310.15(E))</span>
+          <span id="metric-wire-neutral" class="font-semibold text-emerald-400 mono">N/A</span>
+        </div>
+        <div class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span class="text-slate-300 font-medium">Main Circuit Breaker (UL 508A 30.2.1, ≥125% Panel FLA)</span>
+          <span id="metric-main-cb" class="font-semibold text-amber-300 mono">N/A</span>
+        </div>
+        <div class="py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <span class="text-slate-300 font-medium">Max Feeder OCPD Ceiling (UL 508A 32.3.1 / NEC 430.62)</span>
+          <span id="metric-max-ocpd" class="font-semibold text-amber-300 mono">N/A</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Embed Snippet Helper Card -->
+    <section class="bg-white rounded-xl p-4 border border-slate-200 text-xs text-slate-600 no-print">
+      <div class="font-semibold text-slate-800 mb-1">Web Page / iFrame Embed Code</div>
+      <code class="block bg-slate-100 text-slate-800 p-2.5 rounded-lg mono overflow-x-auto">
+        &lt;iframe src="https://your-domain.com/index.html" title="Industrial Electrical Load &amp; UL 508A Calculator" width="100%" height="1150" style="border:1px solid #cbd5e1;border-radius:12px;"&gt;&lt;/iframe&gt;
+      </code>
+    </section>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL DIALOGS (SINGLE EDIT, BULK EDIT, FULL NAMEPLATE, AI/JSON IMPORT) -->
+  <!-- ===================================================================== -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div id="modal-card" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+        <h3 id="modal-title" class="text-base sm:text-lg font-bold text-slate-900">Modal</h3>
+        <button id="btn-modal-close" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2 cursor-pointer">&times;</button>
+      </div>
+      <div id="modal-body" class="space-y-3 text-sm"></div>
+      <div id="modal-footer" class="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ELECTRICAL CONSTANTS, STATE & ESCAPING HELPERS
+    // =========================================================================
+    const COPPER_75C_TABLE = [
+      [15, "14 AWG"],
+      [20, "12 AWG"],
+      [30, "10 AWG"],
+      [50, "8 AWG"],
+      [65, "6 AWG"],
+      [85, "4 AWG"],
+      [100, "3 AWG"],
+      [115, "2 AWG"],
+      [130, "1 AWG"],
+      [150, "1/0 AWG"],
+      [175, "2/0 AWG"],
+      [200, "3/0 AWG"],
+      [230, "4/0 AWG"],
+      [255, "250 kcmil"],
+      [285, "300 kcmil"],
+      [310, "350 kcmil"],
+      [335, "400 kcmil"],
+      [380, "500 kcmil"],
+      [420, "600 kcmil"],
+      [460, "700 kcmil"],
+      [475, "750 kcmil"],
+      [545, "1000 kcmil"]
+    ];
+
+    const STANDARD_OCPD_SIZES = [
+      15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100,
+      110, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450,
+      500, 600, 700, 800, 1000, 1200
+    ];
+
+    const TRANSFORMER_OCPD_SIZES = [
+      0.5, 0.75, 1, 1.25, 1.5, 1.6, 2, 2.5, 3, 3.5, 4, 5, 6, 6.25, 7, 8, 9, 10, 12,
+      15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 90, 100,
+      110, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450,
+      500, 600, 700, 800, 1000, 1200
+    ];
+
+    const FEED_PRESETS = {
+      "480Y/277V 3-Phase 4W (With Neutral)": { mode: "3-Phase", voltage: "480", hasNeutral: true },
+      "480V 3-Phase 3W (No Neutral)": { mode: "3-Phase", voltage: "480", hasNeutral: false },
+      "208Y/120V 3-Phase 4W (With Neutral)": { mode: "3-Phase", voltage: "208", hasNeutral: true },
+      "208V 3-Phase 3W (No Neutral)": { mode: "3-Phase", voltage: "208", hasNeutral: false },
+      "240V 3-Phase 3W (No Neutral)": { mode: "3-Phase", voltage: "240", hasNeutral: false },
+      "600V 3-Phase 3W (No Neutral)": { mode: "3-Phase", voltage: "600", hasNeutral: false },
+      "400Y/230V 3-Phase 4W (With Neutral)": { mode: "3-Phase", voltage: "400", hasNeutral: true },
+      "120V 1-Phase 2W (Line + Neutral)": { mode: "1-Phase (Line-to-Neutral)", voltage: "120", hasNeutral: true },
+      "230V 1-Phase 2W (Line + Neutral)": { mode: "1-Phase (Line-to-Neutral)", voltage: "230", hasNeutral: true },
+      "240V 1-Phase 2W (L1-L2, No Neutral)": { mode: "1-Phase (Line-to-Line)", voltage: "240", hasNeutral: false },
+      "480V 1-Phase 2W (L1-L2, No Neutral)": { mode: "1-Phase (Line-to-Line)", voltage: "480", hasNeutral: false },
+      "240/120V 1-Phase 3W Split-Phase (+Neutral)": { mode: "1-Phase (Split-Phase L1-L2)", voltage: "240", hasNeutral: true }
+    };
+
+    const KEEP_EXISTING = "-- Keep Existing --";
+
+    const state = {
+      feedMode: "3-Phase",
+      systemVoltage: "480",
+      hasNeutral: true,
+      projectTitle: "[Untitled]",
+      sessionGeminiApiKey: "",
+      motorInventory: [],
+      genericInventory: [],
+      controlInventory: [],
+      controlBusSummary: [],
+      transformerSchedule: [],
+      selectedMotors: new Set(),
+      selectedGenerics: new Set(),
+      selectedControls: new Set(),
+      prevMainCbVal: 0,
+      prevPanelFlaVal: 0,
+      prevSupplyStr: "",
+      upsizeNotice: "",
+      nameplateCustomValues: {},
+      latestVectors: {
+        A: { re: 0, im: 0 },
+        B: { re: 0, im: 0 },
+        C: { re: 0, im: 0 },
+        N: { re: 0, im: 0 }
+      },
+      titleBlock: {
+        ul_file: "E530405",
+        job_num: "099-26E093",
+        serial_num: "099-26E093-01",
+        customer: "OXEON",
+        mfg_date: "12/03/2026",
+        sccr: "65kA at 480VAC RMS",
+        enclosure_type: "UL TYPE 4X",
+        drawings: "099-26E093.1 TO 099-26E093.5"
+      }
+    };
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/`/g, "&#96;");
+    }
+
+    function showBanner(message, type = "info") {
+      const banner = document.getElementById("status-banner");
+      const textEl = document.getElementById("status-banner-text");
+      banner.className = "rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3";
+      if (type === "error") {
+        banner.classList.add("bg-red-50", "border-red-300", "text-red-900");
+      } else if (type === "warn") {
+        banner.classList.add("bg-amber-50", "border-amber-300", "text-amber-950");
+      } else {
+        banner.classList.add("bg-blue-50", "border-blue-300", "text-blue-950");
+      }
+      textEl.textContent = message;
+      banner.classList.remove("hidden");
+    }
+
+    function openModal(title, bodyHtml, footerButtons = []) {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").innerHTML = bodyHtml;
+      const footer = document.getElementById("modal-footer");
+      footer.innerHTML = "";
+      footerButtons.forEach((btnCfg) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = btnCfg.label;
+        b.className = btnCfg.className || "px-3.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs sm:text-sm font-semibold cursor-pointer";
+        b.addEventListener("click", () => btnCfg.onClick && btnCfg.onClick());
+        footer.appendChild(b);
+      });
+      document.getElementById("modal-backdrop").classList.remove("hidden");
+    }
+
+    function closeModal() {
+      document.getElementById("modal-backdrop").classList.add("hidden");
+    }
+
+    function parseControlBus(busStr) {
+      const raw = String(busStr || "").trim().toUpperCase();
+      const isAc = raw.includes("AC");
+      const match = raw.match(/(\d+(?:\.\d+)?)/);
+      if (!match) {
+        throw new Error("Control voltage bus must contain a number (e.g., '24 VDC' or '120 VAC').");
+      }
+      const volts = parseFloat(match[1]);
+      if (!(volts > 0)) {
+        throw new Error("Control voltage must be greater than zero.");
+      }
+      const kind = isAc ? "VAC" : "VDC";
+      const vFmt = Math.abs(volts - Math.round(volts)) < 1e-6 ? String(Math.round(volts)) : String(Number(volts.toFixed(2)));
+      return { volts, isAc, bus: `${vFmt} ${kind}` };
+    }
+
+    function normalizeDeg(deg) {
+      let a = deg;
+      while (a > 180) a -= 360;
+      while (a <= -180) a += 360;
+      return a;
+    }
+
+    function phasorFromPolar(mag, rad) {
+      return { re: mag * Math.cos(rad), im: mag * Math.sin(rad) };
+    }
+
+    function addPhasor(p1, p2) {
+      return { re: p1.re + p2.re, im: p1.im + p2.im };
+    }
+
+    function subPhasor(p1, p2) {
+      return { re: p1.re - p2.re, im: p1.im - p2.im };
+    }
+
+    function magPhasor(p) {
+      return Math.hypot(p.re, p.im);
+    }
+
+    function degPhasor(p) {
+      return (Math.atan2(p.im, p.re) * 180) / Math.PI;
+    }
+
+    function getAllowedPhases() {
+      const mode = state.feedMode;
+      const hasN = state.hasNeutral;
+      if (mode === "3-Phase") {
+        return hasN
+          ? [
+              "3-Phase (Balanced)",
+              "1-Phase L-N (Phase A)",
+              "1-Phase L-N (Phase B)",
+              "1-Phase L-N (Phase C)",
+              "1-Phase L-L (Phase A-B)",
+              "1-Phase L-L (Phase B-C)",
+              "1-Phase L-L (Phase C-A)"
+            ]
+          : [
+              "3-Phase (Balanced)",
+              "1-Phase L-L (Phase A-B)",
+              "1-Phase L-L (Phase B-C)",
+              "1-Phase L-L (Phase C-A)"
+            ];
+      }
+      if (mode === "1-Phase (Line-to-Neutral)") return ["1-Phase L-N (Phase A)"];
+      if (mode === "1-Phase (Line-to-Line)") return ["1-Phase L-L (Phase A-B)"];
+      return hasN
+        ? ["1-Phase L-L (Phase A-B)", "1-Phase L-N (Phase A)", "1-Phase L-N (Phase B)"]
+        : ["1-Phase L-L (Phase A-B)"];
+    }
+
+    function getFeedVoltages() {
+      const vIn = parseFloat(state.systemVoltage);
+      if (!(vIn > 0)) throw new Error("Invalid voltage");
+      const mode = state.feedMode;
+      const hasN = state.hasNeutral;
+      const vFmt = Math.abs(vIn - Math.round(vIn)) < 0.05 ? String(Math.round(vIn)) : vIn.toFixed(1);
+
+      if (mode === "3-Phase") {
+        const vLl = vIn;
+        const vLn = hasN ? vLl / Math.sqrt(3) : null;
+        const vLnLbl = vLn ? (Math.abs(vLn - Math.round(vLn)) < 0.6 ? String(Math.round(vLn)) : vLn.toFixed(1)) : null;
+        const supplyStr = hasN ? `${vFmt}Y/${vLnLbl}VAC 3PH 4W` : `${vFmt}VAC 3PH 3W`;
+        return { vLl, vLn, supplyStr };
+      }
+      if (mode === "1-Phase (Line-to-Neutral)") {
+        return { vLl: null, vLn: vIn, supplyStr: `${vFmt}VAC 1PH 2W (L-N)` };
+      }
+      if (mode === "1-Phase (Line-to-Line)") {
+        return { vLl: vIn, vLn: null, supplyStr: `${vFmt}VAC 1PH 2W (L-L)` };
+      }
+      const vLl = vIn;
+      const vLn = hasN ? vLl / 2 : null;
+      const vLnLbl = vLn ? (Math.abs(vLn - Math.round(vLn)) < 0.05 ? String(Math.round(vLn)) : vLn.toFixed(1)) : null;
+      const supplyStr = hasN ? `${vFmt}/${vLnLbl}VAC 1PH 3W` : `${vFmt}VAC 1PH 2W`;
+      return { vLl, vLn, supplyStr };
+    }
+
+    function getWireSize(ampacityReq) {
+      if (!(ampacityReq > 0.05)) return { text: "N/A", ampacity: 0 };
+      for (const [amp, gauge] of COPPER_75C_TABLE) {
+        if (amp >= ampacityReq) {
+          return { text: `${gauge} Cu (Rated ${amp} A)`, ampacity: amp };
+        }
+      }
+      return { text: "Parallel Runs Req. (> 545 A)", ampacity: 545 };
+    }
+
+    function nextStandardOcpd(amps) {
+      for (const s of STANDARD_OCPD_SIZES) {
+        if (s >= amps - 1e-6) return s;
+      }
+      return STANDARD_OCPD_SIZES[STANDARD_OCPD_SIZES.length - 1];
+    }
+
+    function fmtAmps(val) {
+      return Math.abs(val - Math.round(val)) < 1e-6 ? `${Math.round(val)} A` : `${Number(val.toFixed(2))} A`;
+    }
+
+    function calcTransformerProtection(iPri, iSec) {
+      if (!(iPri > 0) || !(iSec > 0)) {
+        return { priOnly: "N/A", priBoth: "N/A", secBoth: "N/A", secWire: "N/A" };
+      }
+      const roundDown = (lim) => {
+        const c = TRANSFORMER_OCPD_SIZES.filter((s) => s <= lim + 1e-6);
+        return c.length ? c[c.length - 1] : TRANSFORMER_OCPD_SIZES[0];
+      };
+      const nextUp = (lim) => {
+        const c = TRANSFORMER_OCPD_SIZES.filter((s) => s >= lim - 1e-6);
+        return c.length ? c[0] : TRANSFORMER_OCPD_SIZES[TRANSFORMER_OCPD_SIZES.length - 1];
+      };
+
+      let priOnlyVal, priOnlyPct;
+      if (iPri >= 9) {
+        priOnlyVal = nextUp(1.25 * iPri);
+        priOnlyPct = "125%*";
+      } else if (iPri >= 2) {
+        priOnlyVal = roundDown(1.67 * iPri);
+        priOnlyPct = "167%";
+      } else {
+        priOnlyVal = roundDown(3.0 * iPri);
+        priOnlyPct = "300%";
+      }
+
+      const priBothVal = roundDown(2.5 * iPri);
+      const secBothVal = iSec >= 9 ? nextUp(1.25 * iSec) : roundDown(1.67 * iSec);
+      const secPct = iSec >= 9 ? "125%*" : "167%";
+      const secWire = getWireSize(Math.max(iSec, secBothVal)).text;
+
+      return {
+        priOnly: `${fmtAmps(pri_onlyVal)} (${priOnlyPct})`,
+        priBoth: `${fmtAmps(priBothVal)} (250%)`,
+        secBoth: `${fmtAmps(sec_bothVal)} (${secPct})`,
+        secWire
+      };
+    }
+
+    function syncFeedControls() {
+      const mode = state.feedMode;
+      const chkN = document.getElementById("has-neutral");
+      const lblV = document.getElementById("lbl-voltage-prompt");
+
+      if (mode === "1-Phase (Line-to-Neutral)") {
+        state.hasNeutral = true;
+        chkN.checked = true;
+        chkN.disabled = true;
+        lblV.textContent = "Line-to-Neutral Volts (V_LN)";
+      } else if (mode === "1-Phase (Line-to-Line)") {
+        state.hasNeutral = false;
+        chkN.checked = false;
+        chkN.disabled = true;
+        lblV.textContent = "Line-to-Line Volts (V_LL)";
+      } else {
+        chkN.disabled = false;
+        lblV.textContent = "Line-to-Line Volts (V_LL)";
+      }
+
+      const allowed = getAllowedPhases();
+      ["m-phase", "g-phase"].forEach((id) => {
+        const sel = document.getElementById(id);
+        const prev = sel.value;
+        sel.innerHTML = allowed.map((p) => `<option value="${escapeAttr(p)}">${escapeHtml(p)}</option>`).join("");
+        sel.value = allowed.includes(prev) ? prev : allowed[0];
+      });
+
+      const hA = document.getElementById("lbl-hdr-a");
+      const hB = document.getElementById("lbl-hdr-b");
+      const hC = document.getElementById("lbl-hdr-c");
+      const sA = document.getElementById("sum-hdr-a");
+      const sB = document.getElementById("sum-hdr-b");
+      const sC = document.getElementById("sum-hdr-c");
+
+      if (hA && hB && hC && sA && sB && sC) {
+        if (mode === "3-Phase") {
+          hA.textContent = "Phase A Line:"; hB.textContent = "Phase B Line:"; hC.textContent = "Phase C Line:";
+          sA.textContent = "Phase A Line"; sB.textContent = "Phase B Line"; sC.textContent = "Phase C Line";
+        } else if (mode === "1-Phase (Line-to-Neutral)") {
+          hA.textContent = "Line L1 (Hot):"; hB.textContent = "Line L2 (Unused):"; hC.textContent = "Phase C (Unused):";
+          sA.textContent = "Line L1 (Hot)"; sB.textContent = "Line L2 (Unused)"; sC.textContent = "Phase C (Unused)";
+        } else {
+          hA.textContent = "Line L1 (Phase A):"; hB.textContent = "Line L2 (Phase B):"; hC.textContent = "Phase C (Unused):";
+          sA.textContent = "Line L1 (Phase A)"; sB.textContent = "Line L2 (Phase B)"; sC.textContent = "Phase C (Unused)";
+        }
+      }
+
+      recalculateAll();
+    }
+
+    function recalculateControlBudgets() {
+      const busGroups = {};
+      state.controlInventory.forEach((c) => {
+        const parsed = parseControlBus(c.bus || "24 VDC");
+        c.bus = parsed.bus;
+        c.volts = parsed.volts;
+        c.isAc = parsed.isAc;
+
+        const val = parseFloat(c.val) || 0;
+        const qty = parseInt(c.qty, 10) || 1;
+        let unitAmps = 0;
+        if (c.unit === "Amps") unitAmps = val;
+        else if (c.unit === "mA") unitAmps = val / 1000;
+        else unitAmps = val / c.volts;
+
+        const totalAmps = unitAmps * qty;
+        const totalPwr = totalAmps * c.volts;
+        const pwrUnit = c.isAc ? "VA" : "W";
+
+        c.unitAmps = unitAmps;
+        c.totalAmps = totalAmps;
+        c.totalPwr = totalPwr;
+        c.pwrUnit = pwrUnit;
+        c.inputSpec = `${val} ${c.unit}`;
+
+        if (!busGroups[c.bus]) {
+          busGroups[c.bus] = { bus: c.bus, volts: c.volts, isAc: c.isAc, pwrUnit, items: 0, amps: 0, pwr: 0 };
+        }
+        busGroups[c.bus].items += qty;
+        busGroups[c.bus].amps += totalAmps;
+        busGroups[c.bus].pwr += totalPwr;
+      });
+
+      state.controlBusSummary = Object.keys(busGroups)
+        .sort((a, b) => (busGroups[a].isAc - busGroups[b].isAc) || (busGroups[a].volts - busGroups[b].volts))
+        .map((k) => {
+          const g = busGroups[k];
+          return {
+            bus: g.bus,
+            items: g.items,
+            totalAmpsStr: `${g.amps.toFixed(2)} A`,
+            totalPwrStr: `${g.pwr.toFixed(1)} ${g.pwrUnit}`,
+            recSupply: `≥ ${(g.amps * 1.25).toFixed(2)} A (≥ ${(g.pwr * 1.25).toFixed(1)} ${g.pwrUnit})`
+          };
+        });
+
+      const cTbody = document.getElementById("control-tbody");
+      if (!state.controlInventory.length) {
+        cTbody.innerHTML = `<tr><td colspan="7" class="px-3 py-4 text-center text-slate-400">No isolated control loads added.</td></tr>`;
+      } else {
+        cTbody.innerHTML = state.controlInventory.map((c, idx) => `
+          <tr data-c-idx="${idx}" class="${state.selectedControls.has(idx) ? "row-selected" : ""} hover:bg-slate-50 cursor-pointer">
+            <td class="px-3 py-2 text-center mono font-semibold">${escapeHtml(c.bus)}</td>
+            <td class="px-3 py-2">${escapeHtml(c.desc)}</td>
+            <td class="px-3 py-2 text-center mono">${c.qty}</td>
+            <td class="px-3 py-2 text-center mono">${escapeHtml(c.inputSpec)}</td>
+            <td class="px-3 py-2 text-right mono">${c.unitAmps.toFixed(3)} A</td>
+            <td class="px-3 py-2 text-right mono font-semibold">${c.totalAmps.toFixed(2)} A</td>
+            <td class="px-3 py-2 text-right mono">${c.totalPwr.toFixed(1)} ${escapeHtml(c.pwrUnit)}</td>
+          </tr>
+        `).join("");
+        cTbody.querySelectorAll("tr[data-c-idx]").forEach((tr) => {
+          tr.addEventListener("click", (ev) => {
+            const idx = Number(tr.dataset.cIdx);
+            if (ev.ctrlKey || ev.metaKey) {
+              if (state.selectedControls.has(idx)) state.selectedControls.delete(idx);
+              else state.selectedControls.add(idx);
+            } else {
+              state.selectedControls = new Set([idx]);
+            }
+            recalculateAll();
+          });
+        });
+      }
+
+      const bTbody = document.getElementById("control-bus-tbody");
+      if (!state.controlBusSummary.length) {
+        bTbody.innerHTML = `<tr><td colspan="5" class="px-3 py-3 text-center text-slate-400">No control buses active.</td></tr>`;
+      } else {
+        bTbody.innerHTML = state.controlBusSummary.map((b) => `
+          <tr>
+            <td class="px-3 py-2 text-center mono font-bold text-teal-900">${escapeHtml(b.bus)}</td>
+            <td class="px-3 py-2 text-center mono">${b.items}</td>
+            <td class="px-3 py-2 text-right mono">${escapeHtml(b.totalAmpsStr)}</td>
+            <td class="px-3 py-2 text-right mono">${escapeHtml(b.totalPwrStr)}</td>
+            <td class="px-3 py-2 text-center mono font-semibold text-teal-800">${escapeHtml(b.recSupply)}</td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    function recalculateAll() {
+      recalculateControlBudgets();
+
+      const mode = state.feedMode;
+      const hasN = state.hasNeutral;
+      const allowedPhases = new Set(getAllowedPhases());
+      const vInNum = parseFloat(state.systemVoltage);
+
+      let vLl, vLn, supplyStr;
+      try {
+        ({ vLl, vLn, supplyStr } = getFeedVoltages());
+        if (mode === "3-Phase") {
+          document.getElementById("derived-voltage-info").textContent = hasN
+            ? `(${supplyStr} | V_LN: ${vLn.toFixed(2)} V)`
+            : `(${supplyStr} | No Neutral)`;
+        } else if (mode === "1-Phase (Line-to-Neutral)") {
+          document.getElementById("derived-voltage-info").textContent = `(${supplyStr} | Single Hot + Neutral)`;
+        } else if (mode === "1-Phase (Line-to-Line)") {
+          document.getElementById("derived-voltage-info").textContent = `(${supplyStr} | L1-L2, No Neutral)`;
+        } else {
+          document.getElementById("derived-voltage-info").textContent = hasN
+            ? `(${supplyStr} | V_LN: ${vLn.toFixed(1)} V)`
+            : `(${supplyStr} | No Neutral)`;
+        }
+      } catch (_) {
+        document.getElementById("derived-voltage-info").textContent = "(Invalid Voltage)";
+        return;
+      }
+
+      const phaseVec = { A: { re: 0, im: 0 }, B: { re: 0, im: 0 }, C: { re: 0, im: 0 } };
+      let neutralVec = { re: 0, im: 0 };
+      const phaseMotors = { A: [], B: [], C: [] };
+      const allMotorsFla = [];
+      const phaseCont = { A: 0, B: 0, C: 0 };
+      const phaseNoncont = { A: 0, B: 0, C: 0 };
+      state.transformerSchedule = [];
+      let incompatCount = 0;
+
+      const angA = 0;
+      const angB = mode === "3-Phase" ? (-2 * Math.PI) / 3 : Math.PI;
+      const angC = (2 * Math.PI) / 3;
+      const angAb = mode === "3-Phase" ? Math.PI / 6 : 0;
+
+      // 1. Motors
+      state.motorInventory.forEach((m) => {
+        const ph = m.phase || "3-Phase (Balanced)";
+        const isCompat = allowedPhases.has(ph);
+        if (!isCompat) incompatCount += 1;
+
+        const pf = Math.min(Math.max(parseFloat(m.pf) || 0.85, 0.01), 1.0);
+        const eff = Math.min(Math.max(parseFloat(m.eff) || 0.90, 0.01), 1.0);
+        let unitFla = 0;
+        let specLbl = "";
+
+        if (m.type === "power") {
+          const watts = m.unit === "HP" ? m.p_val * 746 : (m.unit === "kW" ? m.p_val * 1000 : m.p_val);
+          const denomV = ph.includes("3-Phase") ? Math.sqrt(3) * (vLl || vLn) : (ph.includes("L-N") ? (vLn || vLl / Math.sqrt(3)) : (vLl || vLn));
+          unitFla = watts / (denomV * pf * eff);
+          specLbl = `${m.p_val} ${m.unit} Motor`;
+        } else {
+          unitFla = parseFloat(m.p_val) || 0;
+          specLbl = `${m.p_val}A FLA Motor`;
+        }
+
+        const totalFla = unitFla * (parseInt(m.qty, 10) || 1);
+        m._unitFla = unitFla;
+        m._totalFla = totalFla;
+        m._isCompat = isCompat;
+        m._displayDesc = `${isCompat ? "" : "[INCOMPATIBLE WITH FEED] "}${m.custom_prefix ? `${m.custom_prefix} (${specLbl})` : specLbl}`;
+
+        if (isCompat) {
+          const phi = -Math.acos(pf);
+          let targets = ["A"];
+          if (ph.includes("3-Phase")) {
+            phaseVec.A = addPhasor(phaseVec.A, phasorFromPolar(totalFla, angA + phi));
+            phaseVec.B = addPhasor(phaseVec.B, phasorFromPolar(totalFla, angB + phi));
+            phaseVec.C = addPhasor(phaseVec.C, phasorFromPolar(totalFla, angC + phi));
+            targets = ["A", "B", "C"];
+          } else if (ph.includes("Phase A-B")) {
+            const iAb = phasorFromPolar(totalFla, angAb + phi);
+            phaseVec.A = addPhasor(phaseVec.A, iAb);
+            phaseVec.B = subPhasor(phaseVec.B, iAb);
+            targets = ["A", "B"];
+          } else if (ph.includes("Phase B-C")) {
+            const iBc = phasorFromPolar(totalFla, -Math.PI / 2 + phi);
+            phaseVec.B = addPhasor(phaseVec.B, iBc);
+            phaseVec.C = subPhasor(phaseVec.C, iBc);
+            targets = ["B", "C"];
+          } else if (ph.includes("Phase C-A")) {
+            const iCa = phasorFromPolar(totalFla, (5 * Math.PI) / 6 + phi);
+            phaseVec.C = addPhasor(phaseVec.C, iCa);
+            phaseVec.A = subPhasor(phaseVec.A, iCa);
+            targets = ["C", "A"];
+          } else if (ph.includes("Phase A")) {
+            const iAn = phasorFromPolar(totalFla, angA + phi);
+            phaseVec.A = addPhasor(phaseVec.A, iAn);
+            neutralVec = addPhasor(neutralVec, iAn);
+            targets = ["A"];
+          } else if (ph.includes("Phase B")) {
+            const iBn = phasorFromPolar(totalFla, angB + phi);
+            phaseVec.B = addPhasor(phaseVec.B, iBn);
+            neutralVec = addPhasor(neutralVec, iBn);
+            targets = ["B"];
+          } else if (ph.includes("Phase C")) {
+            const iCn = phasorFromPolar(totalFla, angC + phi);
+            phaseVec.C = addPhasor(phaseVec.C, iCn);
+            neutralVec = addPhasor(neutralVec, iCn);
+            targets = ["C"];
+          }
+
+          for (let q = 0; q < m.qty; q++) {
+            allMotorsFla.push(unitFla);
+            targets.forEach((t) => phaseMotors[t].push(unitFla));
+          }
+        }
+      });
+
+      const mTbody = document.getElementById("motor-tbody");
+      if (!state.motorInventory.length) {
+        mTbody.innerHTML = `<tr><td colspan="5" class="px-3 py-4 text-center text-slate-400">No motor loads added yet.</td></tr>`;
+      } else {
+        mTbody.innerHTML = state.motorInventory.map((m, idx) => `
+          <tr data-m-idx="${idx}" class="${state.selectedMotors.has(idx) ? "row-selected" : ""} ${m._isCompat ? "" : "bg-red-50/60"} hover:bg-slate-50 cursor-pointer">
+            <td class="px-3 py-2 font-medium ${m._isCompat ? "text-slate-900" : "text-red-700"}">${escapeHtml(m._displayDesc)}</td>
+            <td class="px-3 py-2 text-center text-xs mono">${escapeHtml(m.phase)}</td>
+            <td class="px-3 py-2 text-center mono">${m.qty}</td>
+            <td class="px-3 py-2 text-right mono">${m._unitFla.toFixed(2)}</td>
+            <td class="px-3 py-2 text-right mono font-semibold">${m._totalFla.toFixed(2)}</td>
+          </tr>
+        `).join("");
+        mTbody.querySelectorAll("tr[data-m-idx]").forEach((tr) => {
+          tr.addEventListener("click", (ev) => {
+            const idx = Number(tr.dataset.mIdx);
+            if (ev.ctrlKey || ev.metaKey) {
+              if (state.selectedMotors.has(idx)) state.selectedMotors.delete(idx);
+              else state.selectedMotors.add(idx);
+            } else {
+              state.selectedMotors = new Set([idx]);
+            }
+            recalculateAll();
+          });
+        });
+      }
+
+      // 2. Generic, Feeder CB & Transformer Loads
+      state.genericInventory.forEach((g) => {
+        const ph = g.phase || "3-Phase (Balanced)";
+        const isCompat = allowedPhases.has(ph);
+        if (!isCompat) incompatCount += 1;
+
+        const vPri = ph.includes("L-N")
+          ? (vLn || (vLl ? vLl / Math.sqrt(3) : vInNum))
+          : (vLl || vLn || vInNum);
+
+        let unitFla = 0;
+        let vaRating = 0;
+        if (g.unit === "Amps (FLA)") {
+          unitFla = parseFloat(g.p_val) || 0;
+          vaRating = unitFla * vPri * (ph.includes("3-Phase") ? Math.sqrt(3) : 1);
+        } else {
+          vaRating = g.unit === "kW" || g.unit === "kVA" ? g.p_val * 1000 : g.p_val;
+          unitFla = ph.includes("3-Phase") ? vaRating / (Math.sqrt(3) * vPri) : vaRating / vPri;
+        }
+
+        let specLbl = `${g.p_val} ${g.unit} ${g.load_type}`;
+        if (g.load_type === "Transformer") {
+          const secV = parseFloat(g.sec_volts) || 120;
+          const secPh = g.sec_phase || "1-Phase (2-Wire)";
+          const secFla = secPh.includes("3-Phase") ? vaRating / (Math.sqrt(3) * secV) : vaRating / secV;
+          specLbl = `${g.p_val} ${g.unit} Xfmr (${Math.round(vPri)}V→${secV}V)`;
+          if (isCompat) {
+            const prot = calcTransformerProtection(unitFla, secFla);
+            state.transformerSchedule.push({
+              desc: g.custom_prefix ? `${g.custom_prefix} (${specLbl})` : specLbl,
+              qty: g.qty,
+              vRatio: `${Math.round(vPri)}V / ${secV}V (${secPh.includes("3-Phase") ? "3Ø" : "1Ø"})`,
+              priFla: unitFla,
+              secFla,
+              ...prot
+            });
+          }
+        }
+
+        const totalFla = unitFla * (parseInt(g.qty, 10) || 1);
+        g._unitFla = unitFla;
+        g._totalFla = totalFla;
+        g._isCompat = isCompat;
+        g._displayDesc = `${isCompat ? "" : "[INCOMPATIBLE WITH FEED] "}${g.custom_prefix ? `${g.custom_prefix} (${specLbl})` : specLbl}`;
+
+        if (isCompat) {
+          const isCont = g.continuous === "YES";
+          let targets = ["A"];
+          if (ph.includes("3-Phase")) {
+            phaseVec.A = addPhasor(phaseVec.A, phasorFromPolar(totalFla, angA));
+            phaseVec.B = addPhasor(phaseVec.B, phasorFromPolar(totalFla, angB));
+            phaseVec.C = addPhasor(phaseVec.C, phasorFromPolar(totalFla, angC));
+            targets = ["A", "B", "C"];
+          } else if (ph.includes("Phase A-B")) {
+            const iAb = phasorFromPolar(totalFla, angAb);
+            phaseVec.A = addPhasor(phaseVec.A, iAb);
+            phaseVec.B = subPhasor(phaseVec.B, iAb);
+            targets = ["A", "B"];
+          } else if (ph.includes("Phase B-C")) {
+            const iBc = phasorFromPolar(totalFla, -Math.PI / 2);
+            phaseVec.B = addPhasor(phaseVec.B, iBc);
+            phaseVec.C = subPhasor(phaseVec.C, iBc);
+            targets = ["B", "C"];
+          } else if (ph.includes("Phase C-A")) {
+            const iCa = phasorFromPolar(totalFla, (5 * Math.PI) / 6);
+            phaseVec.C = addPhasor(phaseVec.C, iCa);
+            phaseVec.A = subPhasor(phaseVec.A, iCa);
+            targets = ["C", "A"];
+          } else if (ph.includes("Phase A")) {
+            const iAn = phasorFromPolar(totalFla, angA);
+            phaseVec.A = addPhasor(phaseVec.A, iAn);
+            neutralVec = addPhasor(neutralVec, iAn);
+            targets = ["A"];
+          } else if (ph.includes("Phase B")) {
+            const iBn = phasorFromPolar(totalFla, angB);
+            phaseVec.B = addPhasor(phaseVec.B, iBn);
+            neutralVec = addPhasor(neutralVec, iBn);
+            targets = ["B"];
+          } else if (ph.includes("Phase C")) {
+            const iCn = phasorFromPolar(totalFla, angC);
+            phaseVec.C = addPhasor(phaseVec.C, iCn);
+            neutralVec = addPhasor(neutralVec, iCn);
+            targets = ["C"];
+          }
+
+          targets.forEach((t) => {
+            if (isCont) phaseCont[t] += totalFla;
+            else phaseNoncont[t] += totalFla;
+          });
+        }
+      });
+
+      const gTbody = document.getElementById("generic-tbody");
+      if (!state.genericInventory.length) {
+        gTbody.innerHTML = `<tr><td colspan="6" class="px-3 py-4 text-center text-slate-400">No generic, feeder breaker, or transformer loads added yet.</td></tr>`;
+      } else {
+        gTbody.innerHTML = state.genericInventory.map((g, idx) => `
+          <tr data-g-idx="${idx}" class="${state.selectedGenerics.has(idx) ? "row-selected" : ""} ${g._isCompat ? "" : "bg-red-50/60"} hover:bg-slate-50 cursor-pointer">
+            <td class="px-3 py-2 font-medium ${g._isCompat ? "text-slate-900" : "text-red-700"}">${escapeHtml(g._displayDesc)}</td>
+            <td class="px-3 py-2 text-center text-xs mono">${escapeHtml(g.phase)}</td>
+            <td class="px-3 py-2 text-center mono">${g.qty}</td>
+            <td class="px-3 py-2 text-right mono">${g._unitFla.toFixed(2)}</td>
+            <td class="px-3 py-2 text-right mono font-semibold">${g._totalFla.toFixed(2)}</td>
+            <td class="px-3 py-2 text-center text-xs font-semibold">${escapeHtml(g.continuous)}</td>
+          </tr>
+        `).join("");
+        gTbody.querySelectorAll("tr[data-g-idx]").forEach((tr) => {
+          tr.addEventListener("click", (ev) => {
+            const idx = Number(tr.dataset.gIdx);
+            if (ev.ctrlKey || ev.metaKey) {
+              if (state.selectedGenerics.has(idx)) state.selectedGenerics.delete(idx);
+              else state.selectedGenerics.add(idx);
+            } else {
+              state.selectedGenerics = new Set([idx]);
+            }
+            recalculateAll();
+          });
+        });
+      }
+
+      const xTbody = document.getElementById("xfmr-tbody");
+      if (!state.transformerSchedule.length) {
+        xTbody.innerHTML = `<tr><td colspan="9" class="px-3 py-4 text-center text-slate-400">No transformers configured on compatible phases.</td></tr>`;
+      } else {
+        xTbody.innerHTML = state.transformerSchedule.map((x) => `
+          <tr>
+            <td class="px-3 py-2 font-medium">${escapeHtml(x.desc)}</td>
+            <td class="px-3 py-2 text-center mono">${x.qty}</td>
+            <td class="px-3 py-2 text-center mono">${escapeHtml(x.vRatio)}</td>
+            <td class="px-3 py-2 text-right mono">${x.priFla.toFixed(2)} A</td>
+            <td class="px-3 py-2 text-right mono">${x.secFla.toFixed(2)} A</td>
+            <td class="px-3 py-2 text-center mono">${escapeHtml(x.priOnly)}</td>
+            <td class="px-3 py-2 text-center mono">${escapeHtml(x.priBoth)}</td>
+            <td class="px-3 py-2 text-center mono">${escapeHtml(x.secBoth)}</td>
+            <td class="px-3 py-2 text-center mono text-emerald-800 font-semibold">${escapeHtml(x.secWire)}</td>
+          </tr>
+        `).join("");
+      }
+
+      const incBanner = document.getElementById("feed-incompat-banner");
+      if (incompatCount > 0) {
+        document.getElementById("feed-incompat-text").textContent =
+          `${incompatCount} load(s) marked [INCOMPATIBLE WITH FEED] are excluded from sizing on ${supplyStr}.`;
+        incBanner.classList.remove("hidden");
+      } else {
+        incBanner.classList.add("hidden");
+      }
+
+      const activeLegs = mode === "3-Phase" ? ["A", "B", "C"] : (mode === "1-Phase (Line-to-Neutral)" ? ["A"] : ["A", "B"]);
+      const phaseMca = {};
+      activeLegs.forEach((p) => {
+        const list = phaseMotors[p];
+        const largestM = list.length ? Math.max(...list) : 0;
+        const sumM = list.reduce((acc, v) => acc + v, 0);
+        const mPart = largestM > 0 ? largestM * 1.25 + (sumM - largestM) : 0;
+        phaseMca[p] = mPart + phaseCont[p] * 1.25 + phaseNoncont[p];
+      });
+
+      const iaMag = magPhasor(phaseVec.A);
+      const ibMag = magPhasor(phaseVec.B);
+      const icMag = magPhasor(phaseVec.C);
+      const inMag = hasN ? magPhasor(neutralVec) : 0;
+
+      const degA = iaMag > 1e-6 ? degPhasor(phaseVec.A) : 0;
+      const degB = ibMag > 1e-6 ? degPhasor(phaseVec.B) : (mode === "3-Phase" ? -120 : 180);
+      const degC = icMag > 1e-6 ? degPhasor(phaseVec.C) : 120;
+      const degN = inMag > 1e-6 ? degPhasor(neutralVec) : 0;
+
+      document.getElementById("sum-val-a").textContent = `${iaMag.toFixed(2)} A ∠ ${degA >= 0 ? "+" : ""}${degA.toFixed(1)}°`;
+      document.getElementById("sum-val-b").textContent = activeLegs.includes("B")
+        ? `${ibMag.toFixed(2)} A ∠ ${degB >= 0 ? "+" : ""}${degB.toFixed(1)}°`
+        : "Unused (1Ø L-N)";
+      document.getElementById("sum-val-c").textContent = activeLegs.includes("C")
+        ? `${icMag.toFixed(2)} A ∠ ${degC >= 0 ? "+" : ""}${degC.toFixed(1)}°`
+        : "Unused (1-Phase)";
+      document.getElementById("sum-val-n").textContent = hasN
+        ? `${inMag.toFixed(2)} A ∠ ${degN >= 0 ? "+" : ""}${degN.toFixed(1)}°`
+        : "No Neutral";
+
+      state.latestVectors = {
+        A: phaseVec.A,
+        B: activeLegs.includes("B") ? phaseVec.B : { re: 0, im: 0 },
+        C: activeLegs.includes("C") ? phaseVec.C : { re: 0, im: 0 },
+        N: hasN ? neutralVec : { re: 0, im: 0 }
+      };
+
+      const maxRunning = Math.max(...activeLegs.map((p) => magPhasor(phaseVec[p])), 0);
+      const governingMca = Math.max(...activeLegs.map((p) => phaseMca[p]), 0);
+      let govPhase = activeLegs[0] || "A";
+      activeLegs.forEach((p) => {
+        if (phaseMca[p] > phaseMca[govPhase]) govPhase = p;
+      });
+      const govLbl = mode === "3-Phase" ? `Phase ${govPhase}` : `Line ${govPhase === "A" ? "L1" : "L2"}`;
+
+      const largestMotor = allMotorsFla.length ? Math.max(...allMotorsFla) : 0;
+      const minMainCb = maxRunning > 0.05 || governingMca > 0.05 ? nextStandardOcpd(Math.max(maxRunning * 1.25, governingMca)) : 0;
+      const wireRes = getWireSize(Math.max(governingMca, minMainCb));
+
+      let neutralWireText = "No Neutral Conductor";
+      if (hasN) {
+        if (mode === "1-Phase (Line-to-Neutral)") {
+          neutralWireText = wireRes.ampacity > 0 ? `${wireRes.text} [Full Return]` : "N/A";
+        } else if (inMag > 0.05) {
+          neutralWireText = getWireSize(inMag).text;
+        } else {
+          neutralWireText = maxRunning > 0.05 ? "0.00 A Unbalance (Size ≥ EGC per NEC 250.24(D))" : "N/A";
+        }
+      }
+
+      const govList = phaseMotors[govPhase] || [];
+      const govLargestM = govList.length ? Math.max(...govList) : 0;
+      const govOtherM = govList.reduce((a, b) => a + b, 0) - govLargestM;
+      const condCap = STANDARD_OCPD_SIZES.filter((s) => s <= wireRes.ampacity).pop() || minMainCb;
+      let maxOcpdText = "N/A";
+      if (minMainCb > 0) {
+        if (govLargestM > 0) {
+          const calc32 = 2.5 * govLargestM + govOtherM + phaseCont[govPhase] + phaseNoncont[govPhase];
+          const ocpdA = STANDARD_OCPD_SIZES.filter((s) => s <= calc32).pop() || STANDARD_OCPD_SIZES[0];
+          maxOcpdText = `${Math.max(ocpdA, condCap, minMainCb)} A (Standard)`;
+        } else {
+          maxOcpdText = `${Math.max(condCap, minMainCb)} A (Standard)`;
+        }
+      }
+
+      document.getElementById("metric-fla").textContent = `${maxRunning.toFixed(2)} A`;
+      document.getElementById("metric-largest-motor").textContent = `${largestMotor.toFixed(2)} A`;
+      document.getElementById("metric-mca").textContent = `${governingMca.toFixed(2)} A (${govLbl})`;
+      document.getElementById("metric-wire-phase").textContent = wireRes.text;
+      document.getElementById("metric-wire-neutral").textContent = neutralWireText;
+      document.getElementById("metric-main-cb").textContent = minMainCb > 0 ? `${minMainCb} A (Standard — ≥125% FLA)` : "N/A";
+      document.getElementById("metric-max-ocpd").textContent = maxOcpdText;
+
+      syncNameplateOnFeedUpsize(minMainCb, maxRunning, supplyStr);
+      updateTitleBlockPreview();
+      drawWaveforms();
+    }
+
+    function syncNameplateOnFeedUpsize(curCb, curFla, curSupply) {
+      const reasons = [];
+      if (state.prevMainCbVal > 0 && curCb > state.prevMainCbVal) {
+        reasons.push(`Main Breaker ${state.prevMainCbVal}A → ${curCb}A`);
+        delete state.nameplateCustomValues["Main Circuit Breaker:"];
+      }
+      if (state.prevPanelFlaVal > 0.05 && curFla > state.prevPanelFlaVal + 0.05) {
+        reasons.push(`Panel FLA ${state.prevPanelFlaVal.toFixed(1)}A → ${curFla.toFixed(1)}A`);
+        delete state.nameplateCustomValues["Full Load Amps:"];
+        delete state.nameplateCustomValues["Largest Motor FLA:"];
+      }
+      if (state.prevSupplyStr && curSupply !== state.prevSupplyStr) {
+        delete state.nameplateCustomValues["Power Supply:"];
+      }
+      state.prevMainCbVal = curCb;
+      state.prevPanelFlaVal = curFla;
+      state.prevSupplyStr = curSupply;
+
+      const noteEl = document.getElementById("tb-upsize-note");
+      if (reasons.length) {
+        state.upsizeNotice = `Nameplate updated for main feed upsize (${reasons.join(", ")}).`;
+        noteEl.textContent = state.upsizeNotice;
+      } else if (!state.upsizeNotice) {
+        noteEl.textContent = "";
+      }
+    }
+
+    function getDefaultNameplateMap() {
+      let pwrStr = "INVALID SUPPLY";
+      try {
+        pwrStr = getFeedVoltages().supplyStr;
+      } catch (_) {}
+      const cbTxt = document.getElementById("metric-main-cb").textContent;
+      const cbStr = cbTxt && cbTxt !== "N/A" ? `${cbTxt.split(" ")[0]}A` : "N/A";
+      const flaNum = parseFloat(document.getElementById("metric-fla").textContent) || 0;
+      const mtrNum = parseFloat(document.getElementById("metric-largest-motor").textContent) || 0;
+
+      return {
+        "UL File #:": state.titleBlock.ul_file,
+        "Job #:": state.titleBlock.job_num,
+        "Panel Serial #:": state.titleBlock.serial_num,
+        "Customer:": state.titleBlock.customer,
+        "Date of Manufacture:": state.titleBlock.mfg_date,
+        "Power Supply:": pwrStr,
+        "Main Circuit Breaker:": cbStr,
+        "Full Load Amps:": `${Math.round(flaNum)}A`,
+        "Largest Motor FLA:": `${mtrNum.toFixed(1)}A`,
+        "SCCR:": state.titleBlock.sccr,
+        "Panel Type Rating:": state.titleBlock.enclosure_type,
+        "Drawings:": state.titleBlock.drawings
+      };
+    }
+
+    function getRenderedNameplateText() {
+      const map = getDefaultNameplateMap();
+      Object.entries(state.nameplateCustomValues).forEach(([k, v]) => {
+        if (k in map && v !== undefined) map[k] = v;
+      });
+      return Object.entries(map).map(([k, v]) => `${k.padEnd(24, " ")}${v}`).join("\n");
+    }
+
+    function updateTitleBlockPreview() {
+      const pre = document.getElementById("tb-preview");
+      if (pre) pre.textContent = getRenderedNameplateText();
+    }
+
+    function copyNameplateClipboard() {
+      const txt = getRenderedNameplateText();
+      const ta = document.createElement("textarea");
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      showBanner("Copied UL 508A Title Block text to clipboard.", "info");
+    }
+
+    function openEditAllNameplateModal() {
+      const defs = getDefaultNameplateMap();
+      const metaKeys = {
+        "UL File #:": "ul_file",
+        "Job #:": "job_num",
+        "Panel Serial #:": "serial_num",
+        "Customer:": "customer",
+        "Date of Manufacture:": "mfg_date",
+        "SCCR:": "sccr",
+        "Panel Type Rating:": "enclosure_type",
+        "Drawings:": "drawings"
+      };
+
+      const bodyHtml = Object.entries(defs).map(([label, defVal], i) => {
+        const curVal = label in state.nameplateCustomValues ? state.nameplateCustomValues[label] : defVal;
+        return `
+          <div class="grid grid-cols-12 gap-2 items-center">
+            <label class="col-span-5 text-xs font-semibold text-slate-700">${escapeHtml(label)}</label>
+            <input id="np-edit-${i}" type="text" value="${escapeAttr(curVal)}" class="col-span-7 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs sm:text-sm mono" />
+          </div>
+        `;
+      }).join("");
+
+      const entriesArr = Object.keys(defs);
+      openModal("Edit All Nameplate / Title Block Fields", bodyHtml, [
+        {
+          label: "Reset Calc Ratings",
+          className: "px-3 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-950 text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            ["Power Supply:", "Main Circuit Breaker:", "Full Load Amps:", "Largest Motor FLA:"].forEach((k) => {
+              delete state.nameplateCustomValues[k];
+            });
+            const fresh = getDefaultNameplateMap();
+            entriesArr.forEach((k, i) => {
+              const el = document.getElementById(`np-edit-${i}`);
+              if (el) el.value = fresh[k];
+            });
+          }
+        },
+        {
+          label: "Save All",
+          className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            entriesArr.forEach((k, i) => {
+              const val = document.getElementById(`np-edit-${i}`).value.trim();
+              if (k in metaKeys) {
+                const mKey = metaKeys[k];
+                state.titleBlock[mKey] = val;
+                const mapIds = {
+                  ul_file: "tb-ul-file", job_num: "tb-job-num", serial_num: "tb-serial-num",
+                  customer: "tb-customer", mfg_date: "tb-mfg-date", sccr: "tb-sccr",
+                  enclosure_type: "tb-enclosure", drawings: "tb-drawings"
+                };
+                if (mapIds[mKey]) document.getElementById(mapIds[mKey]).value = val;
+              } else if (val !== defs[k]) {
+                state.nameplateCustomValues[k] = val;
+              } else {
+                delete state.nameplateCustomValues[k];
+              }
+            });
+            updateTitleBlockPreview();
+            closeModal();
+            showBanner("Updated all nameplate information.", "info");
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function editMotorRow(idx) {
+      const m = state.motorInventory[idx];
+      if (!m) return;
+      const allowed = getAllowedPhases();
+      const bodyHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Input Type</label>
+            <select id="em-type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="fla" ${m.type === "fla" ? "selected" : ""}>Nameplate FLA</option>
+              <option value="power" ${m.type === "power" ? "selected" : ""}>Power Rating</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Phase Config</label>
+            <select id="em-phase" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${allowed.map((p) => `<option value="${escapeAttr(p)}" ${m.phase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Value (FLA or Power)</label>
+            <input id="em-val" type="number" step="any" value="${escapeAttr(m.p_val)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Power Unit (if Power)</label>
+            <select id="em-unit" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="HP" ${m.unit === "HP" ? "selected" : ""}>HP</option>
+              <option value="kW" ${m.unit === "kW" ? "selected" : ""}>kW</option>
+              <option value="W" ${m.unit === "W" ? "selected" : ""}>W</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Quantity</label>
+            <input id="em-qty" type="number" min="1" value="${m.qty}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">PF / Efficiency</label>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="em-pf" type="number" step="0.01" min="0.05" max="1" value="${m.pf ?? 0.85}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm mono" />
+              <input id="em-eff" type="number" step="0.01" min="0.05" max="1" value="${m.eff ?? 0.90}" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm mono" />
+            </div>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Description</label>
+            <input id="em-desc" type="text" value="${escapeAttr(m.custom_prefix || "")}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+        </div>
+      `;
+      openModal("Edit Motor Load", bodyHtml, [
+        {
+          label: "Save",
+          className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            const type = document.getElementById("em-type").value;
+            const pVal = parseFloat(document.getElementById("em-val").value);
+            const qty = parseInt(document.getElementById("em-qty").value, 10);
+            const pf = parseFloat(document.getElementById("em-pf").value) || 0.85;
+            const eff = parseFloat(document.getElementById("em-eff").value) || 0.90;
+            if (!(pVal > 0) || !(qty >= 1)) return showBanner("Invalid motor edit values.", "error");
+            state.motorInventory[idx] = {
+              ...m,
+              type,
+              phase: document.getElementById("em-phase").value,
+              p_val: pVal,
+              unit: type === "power" ? document.getElementById("em-unit").value : "Amps (FLA)",
+              qty,
+              pf,
+              eff,
+              custom_prefix: document.getElementById("em-desc").value.trim()
+            };
+            closeModal();
+            recalculateAll();
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function openBulkEditMotorsModal() {
+      const idxs = Array.from(state.selectedMotors);
+      if (!idxs.length) return showBanner("Select one or more motor rows first.", "warn");
+      const allowed = [KEEP_EXISTING, ...getAllowedPhases()];
+      const bodyHtml = `
+        <p class="text-xs text-slate-600">Updating <strong>${idxs.length}</strong> motor row(s). Leave blank or "${KEEP_EXISTING}" to keep unchanged.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Phase Configuration</label>
+            <select id="bm-phase" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${allowed.map((p) => `<option value="${escapeAttr(p)}">${escapeHtml(p)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Quantity</label>
+            <input id="bm-qty" type="number" min="1" placeholder="Keep" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Power Factor (PF)</label>
+            <input id="bm-pf" type="number" step="0.01" min="0.05" max="1" placeholder="Keep" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Efficiency (η)</label>
+            <input id="bm-eff" type="number" step="0.01" min="0.05" max="1" placeholder="Keep" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+        </div>
+      `;
+      openModal(`Bulk Edit ${idxs.length} Motor(s)`, bodyHtml, [
+        {
+          label: "Apply Bulk Edit",
+          className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            const ph = document.getElementById("bm-phase").value;
+            const qRaw = document.getElementById("bm-qty").value.trim();
+            const pfRaw = document.getElementById("bm-pf").value.trim();
+            const efRaw = document.getElementById("bm-eff").value.trim();
+            const qVal = qRaw ? parseInt(qRaw, 10) : null;
+            const pfVal = pfRaw ? parseFloat(pfRaw) : null;
+            const efVal = efRaw ? parseFloat(efRaw) : null;
+            if ((qVal !== null && !(qVal >= 1)) || (pfVal !== null && !(pfVal > 0 && pfVal <= 1)) || (efVal !== null && !(efVal > 0 && efVal <= 1))) {
+              return showBanner("Invalid bulk motor values.", "error");
+            }
+            idxs.forEach((i) => {
+              const m = state.motorInventory[i];
+              if (!m) return;
+              if (ph !== KEEP_EXISTING) m.phase = ph;
+              if (qVal !== null) m.qty = qVal;
+              if (pfVal !== null) m.pf = pfVal;
+              if (efVal !== null) m.eff = efVal;
+            });
+            closeModal();
+            recalculateAll();
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function editGenericRow(idx) {
+      const g = state.genericInventory[idx];
+      if (!g) return;
+      const allowed = getAllowedPhases();
+      const gTypes = ["Heater (Resistive)", "Feeder Breaker (Sub-Feed)", "Transformer", "Power Supply", "Lighting/Receptacle", "Other Static Load"];
+      const bodyHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Load Type</label>
+            <select id="eg-type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${gTypes.map((t) => `<option value="${escapeAttr(t)}" ${g.load_type === t ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Phase Config</label>
+            <select id="eg-phase" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${allowed.map((p) => `<option value="${escapeAttr(p)}" ${g.phase === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Rating</label>
+            <input id="eg-val" type="number" step="any" value="${escapeAttr(g.p_val)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Unit</label>
+            <select id="eg-unit" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${["kW", "W", "kVA", "VA", "Amps (FLA)"].map((u) => `<option value="${escapeAttr(u)}" ${g.unit === u ? "selected" : ""}>${escapeHtml(u)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Quantity</label>
+            <input id="eg-qty" type="number" min="1" value="${g.qty}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Continuous Duty?</label>
+            <select id="eg-cont" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="YES" ${g.continuous === "YES" ? "selected" : ""}>YES (125%)</option>
+              <option value="NO" ${g.continuous === "NO" ? "selected" : ""}>NO (100%)</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Description</label>
+            <input id="eg-desc" type="text" value="${escapeAttr(g.custom_prefix || "")}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+        </div>
+      `;
+      openModal("Edit Generic / Feeder Breaker / Transformer Load", bodyHtml, [
+        {
+          label: "Save",
+          className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            const pVal = parseFloat(document.getElementById("eg-val").value);
+            const qty = parseInt(document.getElementById("eg-qty").value, 10);
+            if (!(pVal > 0) || !(qty >= 1)) return showBanner("Invalid load edit values.", "error");
+            state.genericInventory[idx] = {
+              ...g,
+              load_type: document.getElementById("eg-type").value,
+              phase: document.getElementById("eg-phase").value,
+              p_val: pVal,
+              unit: document.getElementById("eg-unit").value,
+              qty,
+              continuous: document.getElementById("eg-cont").value,
+              custom_prefix: document.getElementById("eg-desc").value.trim()
+            };
+            closeModal();
+            recalculateAll();
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function openBulkEditGenericsModal() {
+      const idxs = Array.from(state.selectedGenerics);
+      if (!idxs.length) return showBanner("Select one or more generic/feeder rows first.", "warn");
+      const allowed = [KEEP_EXISTING, ...getAllowedPhases()];
+      const gTypes = [KEEP_EXISTING, "Heater (Resistive)", "Feeder Breaker (Sub-Feed)", "Transformer", "Power Supply", "Lighting/Receptacle", "Other Static Load"];
+      const bodyHtml = `
+        <p class="text-xs text-slate-600">Updating <strong>${idxs.length}</strong> load row(s). Leave blank or "${KEEP_EXISTING}" to keep unchanged.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Load Type</label>
+            <select id="bg-type" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${gTypes.map((t) => `<option value="${escapeAttr(t)}">${escapeHtml(t)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Phase Configuration</label>
+            <select id="bg-phase" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${allowed.map((p) => `<option value="${escapeAttr(p)}">${escapeHtml(p)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Continuous Duty</label>
+            <select id="bg-cont" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="${KEEP_EXISTING}">${KEEP_EXISTING}</option>
+              <option value="YES">YES (125%)</option>
+              <option value="NO">NO (100%)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Quantity</label>
+            <input id="bg-qty" type="number" min="1" placeholder="Keep" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+        </div>
+      `;
+      openModal(`Bulk Edit ${idxs.length} Load(s)`, bodyHtml, [
+        {
+          label: "Apply Bulk Edit",
+          className: "px-4 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            const tVal = document.getElementById("bg-type").value;
+            const phVal = document.getElementById("bg-phase").value;
+            const cVal = document.getElementById("bg-cont").value;
+            const qRaw = document.getElementById("bg-qty").value.trim();
+            const qVal = qRaw ? parseInt(qRaw, 10) : null;
+            if (qVal !== null && !(qVal >= 1)) return showBanner("Quantity must be >= 1.", "error");
+            idxs.forEach((i) => {
+              const g = state.genericInventory[i];
+              if (!g) return;
+              if (tVal !== KEEP_EXISTING) g.load_type = tVal;
+              if (phVal !== KEEP_EXISTING) g.phase = phVal;
+              if (cVal !== KEEP_EXISTING) g.continuous = cVal;
+              if (qVal !== null) g.qty = qVal;
+            });
+            closeModal();
+            recalculateAll();
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function editControlRow(idx) {
+      const c = state.controlInventory[idx];
+      if (!c) return;
+      const bodyHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Control Bus</label>
+            <input id="ec-bus" type="text" value="${escapeAttr(c.bus)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Draw Value</label>
+            <input id="ec-val" type="number" step="any" value="${escapeAttr(c.val)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Unit</label>
+            <select id="ec-unit" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              ${["Amps", "mA", "W", "VA"].map((u) => `<option value="${escapeAttr(u)}" ${c.unit === u ? "selected" : ""}>${escapeHtml(u)}</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Quantity</label>
+            <input id="ec-qty" type="number" min="1" value="${c.qty}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold mb-1">Description</label>
+            <input id="ec-desc" type="text" value="${escapeAttr(c.desc)}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+          </div>
+        </div>
+      `;
+      openModal("Edit Control Load", bodyHtml, [
+        {
+          label: "Save",
+          className: "px-4 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            try {
+              const parsed = parseControlBus(document.getElementById("ec-bus").value);
+              const val = parseFloat(document.getElementById("ec-val").value);
+              const qty = parseInt(document.getElementById("ec-qty").value, 10);
+              if (!(val > 0) || !(qty >= 1)) throw new Error("Invalid control draw or quantity.");
+              state.controlInventory[idx] = {
+                ...c,
+                bus: parsed.bus,
+                volts: parsed.volts,
+                isAc: parsed.isAc,
+                val,
+                unit: document.getElementById("ec-unit").value,
+                qty,
+                desc: document.getElementById("ec-desc").value.trim() || `${parsed.bus} Control Device`
+              };
+              closeModal();
+              recalculateAll();
+            } catch (err) {
+              showBanner(err.message, "error");
+            }
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function openBulkEditControlsModal() {
+      const idxs = Array.from(state.selectedControls);
+      if (!idxs.length) return showBanner("Select one or more control rows first.", "warn");
+      const bodyHtml = `
+        <p class="text-xs text-slate-600">Updating <strong>${idxs.length}</strong> control row(s). Leave blank or "${KEEP_EXISTING}" to keep unchanged.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold mb-1">Control Bus</label>
+            <input id="bc-bus" type="text" value="${KEEP_EXISTING}" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Unit</label>
+            <select id="bc-unit" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm">
+              <option value="${KEEP_EXISTING}">${KEEP_EXISTING}</option>
+              <option value="Amps">Amps</option>
+              <option value="mA">mA</option>
+              <option value="W">W</option>
+              <option value="VA">VA</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold mb-1">Quantity</label>
+            <input id="bc-qty" type="number" min="1" placeholder="Keep" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm mono" />
+          </div>
+        </div>
+      `;
+      openModal(`Bulk Edit ${idxs.length} Control Load(s)`, bodyHtml, [
+        {
+          label: "Apply Bulk Edit",
+          className: "px-4 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            try {
+              const busRaw = document.getElementById("bc-bus").value.trim();
+              const parsedBus = busRaw && busRaw !== KEEP_EXISTING ? parseControlBus(busRaw) : null;
+              const uVal = document.getElementById("bc-unit").value;
+              const qRaw = document.getElementById("bc-qty").value.trim();
+              const qVal = qRaw ? parseInt(qRaw, 10) : null;
+              if (qVal !== null && !(qVal >= 1)) throw new Error("Quantity must be >= 1.");
+              idxs.forEach((i) => {
+                const c = state.controlInventory[i];
+                if (!c) return;
+                if (parsedBus) {
+                  c.bus = parsedBus.bus;
+                  c.volts = parsedBus.volts;
+                  c.isAc = parsedBus.isAc;
+                }
+                if (uVal !== KEEP_EXISTING) c.unit = uVal;
+                if (qVal !== null) c.qty = qVal;
+              });
+              closeModal();
+              recalculateAll();
+            } catch (err) {
+              showBanner(err.message, "error");
+            }
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function drawWaveforms() {
+      const wCanvas = document.getElementById("wave-canvas");
+      const pCanvas = document.getElementById("phasor-canvas");
+      if (!wCanvas || !pCanvas) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const wRect = wCanvas.getBoundingClientRect();
+      const pRect = pCanvas.getBoundingClientRect();
+      if (wRect.width < 30 || wRect.height < 30 || pRect.width < 30 || pRect.height < 30) return;
+
+      wCanvas.width = Math.round(wRect.width * dpr);
+      wCanvas.height = Math.round(wRect.height * dpr);
+      pCanvas.width = Math.round(pRect.width * dpr);
+      pCanvas.height = Math.round(pRect.height * dpr);
+
+      const ctxW = wCanvas.getContext("2d");
+      const ctxP = pCanvas.getContext("2d");
+      ctxW.save();
+      ctxP.save();
+      ctxW.scale(dpr, dpr);
+      ctxP.scale(dpr, dpr);
+
+      const mode = state.feedMode;
+      const refBDeg = mode === "3-Phase" ? -120 : 180;
+      const rmsA = magPhasor(state.latestVectors.A);
+      const rmsB = magPhasor(state.latestVectors.B);
+      const rmsC = magPhasor(state.latestVectors.C);
+      const rmsN = state.hasNeutral ? magPhasor(state.latestVectors.N) : 0;
+
+      const angA = rmsA > 1e-6 ? degPhasor(state.latestVectors.A) : 0;
+      const angB = rmsB > 1e-6 ? degPhasor(state.latestVectors.B) : refBDeg;
+      const angC = rmsC > 1e-6 ? degPhasor(state.latestVectors.C) : 120;
+      const angN = rmsN > 1e-6 ? degPhasor(state.latestVectors.N) : 0;
+
+      const shiftA = rmsA > 1e-6 ? normalizeDeg(angA) : 0;
+      const shiftB = rmsB > 1e-6 ? normalizeDeg(angB - refBDeg) : 0;
+      const shiftC = rmsC > 1e-6 ? normalizeDeg(angC - 120) : 0;
+
+      document.getElementById("shift-a").textContent = `Ia: ${rmsA.toFixed(2)}A ∠${angA >= 0 ? "+" : ""}${angA.toFixed(1)}° (Δ${shiftA >= 0 ? "+" : ""}${shiftA.toFixed(1)}°, PF ${Math.abs(Math.cos((shiftA * Math.PI) / 180)).toFixed(2)})`;
+      document.getElementById("shift-b").textContent = `Ib: ${rmsB.toFixed(2)}A ∠${angB >= 0 ? "+" : ""}${angB.toFixed(1)}° (Δ${shiftB >= 0 ? "+" : ""}${shiftB.toFixed(1)}°, PF ${Math.abs(Math.cos((shiftB * Math.PI) / 180)).toFixed(2)})`;
+      document.getElementById("shift-c").textContent = mode === "3-Phase"
+        ? `Ic: ${rmsC.toFixed(2)}A ∠${angC >= 0 ? "+" : ""}${angC.toFixed(1)}° (Δ${shiftC >= 0 ? "+" : ""}${shiftC.toFixed(1)}°, PF ${Math.abs(Math.cos((shiftC * Math.PI) / 180)).toFixed(2)})`
+        : "Ic: Unused (1-Phase)";
+      document.getElementById("shift-n").textContent = state.hasNeutral
+        ? `In: ${rmsN.toFixed(2)}A ∠${angN >= 0 ? "+" : ""}${angN.toFixed(1)}°`
+        : "In: No Neutral";
+
+      const showA = document.getElementById("wf-a").checked;
+      const showB = document.getElementById("wf-b").checked;
+      const showC = document.getElementById("wf-c").checked;
+      const showN = document.getElementById("wf-n").checked;
+      const showVref = document.getElementById("wf-vref").checked;
+      const scaleMode = document.querySelector('input[name="wf-scale"]:checked').value;
+      const cycles = parseInt(document.querySelector('input[name="wf-cycles"]:checked').value, 10) || 1;
+      const freq = parseInt(document.querySelector('input[name="wf-freq"]:checked').value, 10) || 60;
+
+      const mult = scaleMode === "peak" ? Math.SQRT2 : 1;
+      const amps = [];
+      if (showA) amps.push(rmsA * mult);
+      if (showB && mode !== "1-Phase (Line-to-Neutral)") amps.push(rmsB * mult);
+      if (showC && mode === "3-Phase") amps.push(rmsC * mult);
+      if (showN && state.hasNeutral) amps.push(rmsN * mult);
+      const maxAmp = Math.max(...amps, 10);
+
+      const w = wRect.width;
+      const h = wRect.height;
+      const padL = 48, padR = 16, padT = 26, padB = 30;
+      const pw = Math.max(w - padL - padR, 20);
+      const ph = Math.max(h - padT - padB, 20);
+      const midY = padT + ph / 2;
+      const yScale = (ph * 0.44) / maxAmp;
+
+      ctxW.fillStyle = "#0b1120";
+      ctxW.fillRect(0, 0, w, h);
+      ctxW.fillStyle = "#e2e8f0";
+      ctxW.font = "bold 11px Inter, sans-serif";
+      ctxW.fillText(`Current Waveforms (${scaleMode === "peak" ? "A_pk" : "A_rms"}) vs. V_Ref (0°) · ${freq} Hz`, padL, 16);
+
+      [-1, -0.5, 0, 0.5, 1].forEach((lvl) => {
+        const gy = midY - lvl * (ph * 0.44);
+        ctxW.strokeStyle = lvl === 0 ? "#475569" : "#1e293b";
+        ctxW.beginPath();
+        ctxW.moveTo(padL, gy);
+        ctxW.lineTo(padL + pw, gy);
+        ctxW.stroke();
+        ctxW.fillStyle = "#94a3b8";
+        ctxW.font = "10px JetBrains Mono, monospace";
+        ctxW.fillText(lvl === 0 ? "0.0" : `${lvl > 0 ? "+" : ""}${(lvl * maxAmp).toFixed(1)}`, 6, gy + 3);
+      });
+
+      const totalDeg = 360 * cycles;
+      const stepDeg = cycles === 1 ? 60 : 90;
+      for (let d = 0; d <= totalDeg; d += stepDeg) {
+        const gx = padL + (d / totalDeg) * pw;
+        ctxW.strokeStyle = "#1e293b";
+        ctxW.beginPath();
+        ctxW.moveTo(gx, padT);
+        ctxW.lineTo(gx, padT + ph);
+        ctxW.stroke();
+        ctxW.fillStyle = "#94a3b8";
+        ctxW.font = "10px JetBrains Mono, monospace";
+        ctxW.fillText(`${d}°`, gx - 10, padT + ph + 14);
+      }
+
+      const plotSine = (amp, degVal, color, dashed = false) => {
+        if (!(amp > 1e-5)) return;
+        ctxW.save();
+        ctxW.strokeStyle = color;
+        ctxW.lineWidth = 2;
+        if (dashed) ctxW.setLineDash([5, 4]);
+        ctxW.beginPath();
+        const radShift = (degVal * Math.PI) / 180;
+        const steps = Math.max(Math.round(pw), 160);
+        for (let s = 0; s <= steps; s++) {
+          const frac = s / steps;
+          const wt = frac * 2 * Math.PI * cycles;
+          const val = amp * Math.cos(wt + radShift);
+          const x = padL + frac * pw;
+          const y = midY - val * yScale;
+          if (s === 0) ctxW.moveTo(x, y);
+          else ctxW.lineTo(x, y);
+        }
+        ctxW.stroke();
+        ctxW.restore();
+      };
+
+      if (showVref) plotSine(maxAmp * 0.88, 0, "#64748b", true);
+      if (showN && state.hasNeutral) plotSine(rmsN * mult, angN, "#a855f7", true);
+      if (showC && mode === "3-Phase") plotSine(rmsC * mult, angC, "#3b82f6", false);
+      if (showB && mode !== "1-Phase (Line-to-Neutral)") plotSine(rmsB * mult, angB, "#f59e0b", false);
+      if (showA) plotSine(rmsA * mult, angA, "#ef4444", false);
+
+      // Phasor Diagram
+      const pwCan = pRect.width;
+      const phCan = pRect.height;
+      const cx = pwCan / 2;
+      const cy = phCan / 2 + 6;
+      const radMax = Math.max(Math.min(pwCan, phCan) * 0.35, 24);
+
+      ctxP.fillStyle = "#0b1120";
+      ctxP.fillRect(0, 0, pwCan, phCan);
+      ctxP.fillStyle = "#e2e8f0";
+      ctxP.font = "bold 11px Inter, sans-serif";
+      ctxP.fillText("Current Phasors (RMS)", 12, 16);
+
+      ctxP.strokeStyle = "#334155";
+      ctxP.beginPath();
+      ctxP.arc(cx, cy, radMax, 0, Math.PI * 2);
+      ctxP.stroke();
+
+      const maxRms = Math.max(rmsA, rmsB, rmsC, rmsN, 0.1);
+      const pScale = (radMax * 0.9) / maxRms;
+      const drawVec = (mag, degVal, color, lbl) => {
+        if (!(mag > 0.05)) return;
+        const r = (degVal * Math.PI) / 180;
+        const ex = cx + mag * pScale * Math.cos(r);
+        const ey = cy - mag * pScale * Math.sin(r);
+        ctxP.strokeStyle = color;
+        ctxP.lineWidth = 2.2;
+        ctxP.beginPath();
+        ctxP.moveTo(cx, cy);
+        ctxP.lineTo(ex, ey);
+        ctxP.stroke();
+        ctxP.fillStyle = color;
+        ctxP.font = "bold 10px JetBrains Mono, monospace";
+        ctxP.fillText(`${lbl} ${mag.toFixed(1)}A`, ex + 4, ey - 4);
+      };
+
+      if (showN && state.hasNeutral) drawVec(rmsN, angN, "#a855f7", "In");
+      if (showC && mode === "3-Phase") drawVec(rmsC, angC, "#3b82f6", "Ic");
+      if (showB && mode !== "1-Phase (Line-to-Neutral)") drawVec(rmsB, angB, "#f59e0b", "Ib");
+      if (showA) drawVec(rmsA, angA, "#ef4444", "Ia");
+
+      ctxW.restore();
+      ctxP.restore();
+    }
+
+    function buildProjectPayload() {
+      return {
+        format_version: "2.9",
+        feed_mode: state.feedMode,
+        has_neutral: state.hasNeutral,
+        system_voltage_ll: String(state.systemVoltage),
+        title_block_data: { ...state.titleBlock },
+        nameplate_custom_values: { ...state.nameplateCustomValues },
+        motor_inventory: state.motorInventory.map(({ _unitFla, _totalFla, _isCompat, _displayDesc, ...rest }) => rest),
+        generic_inventory: state.genericInventory.map(({ _unitFla, _totalFla, _isCompat, _displayDesc, ...rest }) => rest),
+        control_inventory: state.controlInventory.map(({ unitAmps, totalAmps, totalPwr, pwrUnit, inputSpec, ...rest }) => rest)
+      };
+    }
+
+    function applyProjectPayload(data, sourceName = "Project") {
+      if (!data || (!Array.isArray(data.motor_inventory) && !Array.isArray(data.generic_inventory) && !Array.isArray(data.control_inventory))) {
+        throw new Error("JSON does not contain valid load inventories.");
+      }
+      state.feedMode = FEED_MODES.includes(data.feed_mode) ? data.feed_mode : "3-Phase";
+      state.hasNeutral = Boolean(data.has_neutral);
+      state.systemVoltage = String(data.system_voltage_ll ?? "480");
+      state.motorInventory = Array.isArray(data.motor_inventory) ? data.motor_inventory : [];
+      state.genericInventory = Array.isArray(data.generic_inventory) ? data.generic_inventory : [];
+      state.controlInventory = Array.isArray(data.control_inventory) ? data.control_inventory : [];
+      state.nameplateCustomValues = data.nameplate_custom_values && typeof data.nameplate_custom_values === "object" ? { ...data.nameplate_custom_values } : {};
+
+      if (data.title_block_data && typeof data.title_block_data === "object") {
+        Object.keys(state.titleBlock).forEach((k) => {
+          if (data.title_block_data[k]) state.titleBlock[k] = String(data.title_block_data[k]);
+        });
+      }
+
+      document.getElementById("feed-mode").value = state.feedMode;
+      document.getElementById("system-voltage").value = state.systemVoltage;
+      document.getElementById("has-neutral").checked = state.hasNeutral;
+      document.getElementById("tb-ul-file").value = state.titleBlock.ul_file;
+      document.getElementById("tb-job-num").value = state.titleBlock.job_num;
+      document.getElementById("tb-serial-num").value = state.titleBlock.serial_num;
+      document.getElementById("tb-customer").value = state.titleBlock.customer;
+      document.getElementById("tb-mfg-date").value = state.titleBlock.mfg_date;
+      document.getElementById("tb-sccr").value = state.titleBlock.sccr;
+      document.getElementById("tb-enclosure").value = state.titleBlock.enclosure_type;
+      document.getElementById("tb-drawings").value = state.titleBlock.drawings;
+
+      state.projectTitle = sourceName;
+      document.getElementById("project-status-badge").textContent = `Project: [${sourceName}]`;
+      syncFeedControls();
+    }
+
+    function convertAiExtractionPayload(raw) {
+      const warnings = [];
+      const feedMode = FEED_MODES.includes(raw.feed_mode) ? raw.feed_mode : "3-Phase";
+      const sysVolts = parseFloat(raw.system_voltage) > 0 ? parseFloat(raw.system_voltage) : 480;
+      const hasNeutral = raw.has_neutral !== undefined ? Boolean(raw.has_neutral) : true;
+
+      const motorInventory = [];
+      const genericInventory = [];
+      const controlInventory = [];
+
+      const catMap = {
+        "Feeder Circuit Breaker": "Feeder Breaker (Sub-Feed)",
+        "Heater (Resistive)": "Heater (Resistive)",
+        "Transformer": "Transformer",
+        "Power Supply": "Power Supply",
+        "Lighting": "Lighting/Receptacle",
+        "Receptacle": "Lighting/Receptacle",
+        "Kitchen/Appliance": "Other Static Load",
+        "Other Static Load": "Other Static Load"
+      };
+
+      (raw.loads || []).forEach((item) => {
+        if (!item || item.category === "Spare/Space") return;
+        const ckt = String(item.circuit_numbers || "").trim();
+        const descRaw = String(item.description || "Unnamed Load").trim();
+        const prefix = `${ckt ? `Ckt ${ckt} - ` : ""}${descRaw}`;
+        const qty = Math.max(parseInt(item.quantity, 10) || 1, 1);
+
+        if (item.is_blurry_or_occluded || (typeof item.confidence === "number" && item.confidence < 0.8)) {
+          warnings.push(`${prefix}: Low confidence / blurry flag (${item.extraction_warning || "verify cell"}).`);
+        }
+
+        const printedV = parseFloat(item.printed_voltage);
+        const xfmrSecV = parseFloat(item.xfmr_secondary_volts);
+        const phRaw = item.phase_assignment || (feedMode === "3-Phase" ? "3-Phase (Balanced)" : "1-Phase L-L (Phase A-B)");
+
+        const differsByVoltage = Number.isFinite(printedV) && printedV > 0 && Math.abs(printedV - sysVolts) / Math.max(sysVolts, 1) > 0.05;
+        const differsByStepDown = Number.isFinite(xfmrSecV) && xfmrSecV > 0 && Math.abs(xfmrSecV - sysVolts) / Math.max(sysVolts, 1) > 0.05 && item.category !== "Transformer";
+        const differsByPhaseOn3Ph = feedMode === "3-Phase" &&
+          !["Motor", "HVAC/Motor", "Feeder Circuit Breaker", "Transformer"].includes(item.category) &&
+          !String(phRaw).includes("3-Phase") &&
+          ((Number.isFinite(printedV) && printedV <= 240 && sysVolts >= 400) || differsByVoltage);
+
+        if (item.category === "Isolated Control Load" || differsByVoltage || differsByStepDown || differsByPhaseOn3Ph) {
+          let cVal = parseFloat(item.primary_rating_value);
+          if (!(cVal > 0)) cVal = parseFloat(item.printed_amps) || parseFloat(item.printed_va) || 0;
+          if (!(cVal > 0)) {
+            warnings.push(`${prefix}: Control load skipped (no rating printed).`);
+            return;
+          }
+          let bus = item.control_bus_label;
+          if (!bus) {
+            if (differsByStepDown && Number.isFinite(xfmrSecV)) bus = `${xfmrSecV} ${item.xfmr_secondary_three_phase ? "VAC 3PH" : "VAC"}`;
+            else if (differsByVoltage && Number.isFinite(printedV)) bus = `${printedV} VAC`;
+            else bus = "120 VAC";
+          }
+          let unit = "Amps";
+          if (item.primary_rating_unit === "mA") unit = "mA";
+          else if (item.primary_rating_unit === "VA" || (!item.primary_rating_unit && item.printed_va)) unit = "VA";
+          else if (item.primary_rating_unit === "kVA") { unit = "VA"; cVal *= 1000; }
+          else if (item.primary_rating_unit === "kW") { unit = "W"; cVal *= 1000; }
+          else if (item.primary_rating_unit === "W") unit = "W";
+
+          controlInventory.push({ bus, val: cVal, unit, qty, desc: prefix });
+          if (item.category !== "Isolated Control Load") {
+            warnings.push(`${prefix}: Classified as Control Load (${bus}) due to voltage/phase difference from ${sysVolts}V ${feedMode} main feed.`);
+          }
+          return;
+        }
+
+        let phase = String(phRaw);
+        if (phase.includes("L-N") && !hasNeutral) {
+          phase = "1-Phase L-L (Phase A-B)";
+          warnings.push(`${prefix}: Switched L-N to '1-Phase L-L (Phase A-B)' since main feed has no neutral.`);
+        }
+
+        // Feeder Circuit Breaker Rule: assume load is breaker trip size
+        const cbAmps = parseFloat(item.breaker_trip_amps);
+        if (item.is_feeder_breaker || item.category === "Feeder Circuit Breaker") {
+          const tripVal = cbAmps > 0 ? cbAmps : (parseFloat(item.primary_rating_value) || parseFloat(item.printed_amps) || 0);
+          if (!(tripVal > 0)) {
+            warnings.push(`${prefix}: Feeder breaker skipped (no amp rating found).`);
+            return;
+          }
+          genericInventory.push({
+            custom_prefix: prefix,
+            load_type: "Feeder Breaker (Sub-Feed)",
+            phase,
+            p_val: tripVal,
+            unit: "Amps (FLA)",
+            qty,
+            continuous: item.is_continuous ? "YES" : "NO",
+            sec_volts: 120,
+            sec_phase: "1-Phase (2-Wire)",
+            is_motor: false
+          });
+          warnings.push(`${prefix}: Feeder breaker load set to breaker trip rating (${tripVal} A).`);
+          return;
+        }
+
+        // Motor FLA Priority Rule: prefer FLA over HP/kW whenever FLA is given
+        if (item.category === "Motor" || item.category === "HVAC/Motor") {
+          const pAmps = parseFloat(item.printed_amps);
+          const pVal = parseFloat(item.primary_rating_value);
+          const flaOverride = pAmps > 0 ? pAmps : (item.primary_rating_unit === "Amps (FLA)" && pVal > 0 ? pVal : null);
+          if (flaOverride !== null) {
+            if (item.primary_rating_unit === "HP" || item.primary_rating_unit === "kW") {
+              warnings.push(`${prefix}: Used printed FLA (${flaOverride} A) instead of ${pVal} ${item.primary_rating_unit}.`);
+            }
+            motorInventory.push({
+              type: "fla",
+              phase,
+              p_val: flaOverride,
+              unit: "Amps (FLA)",
+              pf: parseFloat(item.motor_pf) || 0.85,
+              eff: parseFloat(item.motor_efficiency) || 0.90,
+              qty,
+              custom_prefix: prefix,
+              is_motor: true
+            });
+            return;
+          }
+          if (pVal > 0) {
+            motorInventory.push({
+              type: "power",
+              phase,
+              p_val: pVal,
+              unit: ["HP", "kW", "W"].includes(item.primary_rating_unit) ? item.primary_rating_unit : "HP",
+              pf: parseFloat(item.motor_pf) || 0.85,
+              eff: parseFloat(item.motor_efficiency) || 0.90,
+              qty,
+              custom_prefix: prefix,
+              is_motor: true
+            });
+            return;
+          }
+        }
+
+        let rVal = parseFloat(item.primary_rating_value);
+        let rUnit = item.primary_rating_unit;
+        if (!(rVal > 0) && cbAmps > 0) {
+          rVal = cbAmps;
+          rUnit = "Amps (FLA)";
+          warnings.push(`${prefix}: No load rating printed; defaulted to breaker size (${cbAmps} A).`);
+        }
+        if (!(rVal > 0)) {
+          warnings.push(`${prefix}: Skipped — missing rating value.`);
+          return;
+        }
+        if (rUnit === "mA") { rVal /= 1000; rUnit = "Amps (FLA)"; }
+        else if (rUnit === "HP") { rVal *= 746; rUnit = "W"; }
+
+        const isCont = item.is_continuous !== null && item.is_continuous !== undefined
+          ? Boolean(item.is_continuous)
+          : ["Lighting", "Heater (Resistive)"].includes(item.category);
+
+        genericInventory.push({
+          custom_prefix: prefix,
+          load_type: catMap[item.category] || "Other Static Load",
+          phase,
+          p_val: rVal,
+          unit: ["kW", "W", "kVA", "VA", "Amps (FLA)"].includes(rUnit) ? rUnit : "VA",
+          qty,
+          continuous: isCont ? "YES" : "NO",
+          sec_volts: xfmrSecV > 0 ? xfmrSecV : 120,
+          sec_phase: item.xfmr_secondary_three_phase ? "3-Phase" : "1-Phase (2-Wire)",
+          is_motor: false
+        });
+      });
+
+      const tb = raw.title_block || {};
+      const titleBlockData = {};
+      ["ul_file", "job_num", "serial_num", "customer", "mfg_date", "sccr", "enclosure_type", "drawings"].forEach((k) => {
+        if (tb[k]) titleBlockData[k] = String(tb[k]);
+      });
+
+      return {
+        warnings,
+        payload: {
+          feed_mode: feedMode,
+          has_neutral: hasNeutral,
+          system_voltage_ll: String(sysVolts),
+          title_block_data: titleBlockData,
+          motor_inventory: motorInventory,
+          generic_inventory: genericInventory,
+          control_inventory: controlInventory
+        }
+      };
+    }
+
+    function openImportAiOrProjectModal() {
+      const sampleAiJson = JSON.stringify({
+        feed_mode: "3-Phase",
+        system_voltage: 480,
+        has_neutral: false,
+        title_block: {
+          ul_file: "E530405",
+          job_num: "043-26006",
+          serial_num: "MCP-L2-01",
+          customer: "Morton - Grantsville",
+          enclosure_type: "UL TYPE 4X",
+          sccr: "65kA at 480VAC RMS"
+        },
+        loads: [
+          {
+            circuit_numbers: "MTR-101",
+            description: "Packaging Conveyor (10 HP, 14.2A FLA)",
+            category: "Motor",
+            phase_assignment: "3-Phase (Balanced)",
+            quantity: 1,
+            primary_rating_value: 14.2,
+            primary_rating_unit: "Amps (FLA)",
+            printed_amps: 14.2,
+            motor_pf: 0.86,
+            is_continuous: true,
+            confidence: 0.96
+          },
+          {
+            circuit_numbers: "CB-12",
+            description: "Sub-Panel Feed Breaker (60A/3P)",
+            category: "Feeder Circuit Breaker",
+            is_feeder_breaker: true,
+            phase_assignment: "3-Phase (Balanced)",
+            quantity: 1,
+            breaker_trip_amps: 60,
+            primary_rating_value: 60,
+            primary_rating_unit: "Amps (FLA)",
+            is_continuous: false,
+            confidence: 0.95
+          },
+          {
+            circuit_numbers: "T1-LOAD",
+            description: "120VAC Control Bus via 1kVA 480V/120V Xfmr",
+            category: "Isolated Control Load",
+            control_bus_label: "120 VAC",
+            quantity: 1,
+            primary_rating_value: 1000,
+            primary_rating_unit: "VA",
+            printed_voltage: 120,
+            xfmr_secondary_volts: 120,
+            confidence: 0.94
+          }
+        ]
+      }, null, 2);
+
+      const bodyHtml = `
+        <p class="text-xs text-slate-600">Paste a Gemini AI extraction JSON payload or project JSON below. Automatically enforces FLA-over-HP, Feeder Breaker = Load, and Differing Voltage/Phase = Control Load.</p>
+        <textarea id="ai-json-paste" rows="12" class="w-full rounded-lg border border-slate-300 p-2.5 text-xs mono">${escapeHtml(sampleAiJson)}</textarea>
+      `;
+      openModal("Import AI Extraction / Project JSON", bodyHtml, [
+        {
+          label: "Import & Calculate",
+          className: "px-4 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            try {
+              const parsed = JSON.parse(document.getElementById("ai-json-paste").value);
+              if (Array.isArray(parsed.loads)) {
+                const { warnings, payload } = convertAiExtractionPayload(parsed);
+                applyProjectPayload(payload, "AI Extraction");
+                closeModal();
+                showBanner(warnings.length ? `Imported AI payload with ${warnings.length} note(s).` : "Imported AI payload cleanly.", warnings.length ? "warn" : "info");
+              } else {
+                applyProjectPayload(parsed, "Imported JSON");
+                closeModal();
+                showBanner("Imported project JSON.", "info");
+              }
+            } catch (err) {
+              showBanner(`Invalid JSON: ${err.message}`, "error");
+            }
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    function openApiKeyModal(onSuccessCallback) {
+      const bodyHtml = `
+        <p class="text-xs text-slate-600">Enter your Gemini API key (kept only in memory for this browser session):</p>
+        <input id="gemini-key-input" type="password" value="${escapeAttr(state.sessionGeminiApiKey)}" placeholder="AIza..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm mono" />
+      `;
+      openModal("Gemini API Key Required", bodyHtml, [
+        {
+          label: "Continue to Drawing Picker",
+          className: "px-4 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-semibold cursor-pointer",
+          onClick: () => {
+            const k = document.getElementById("gemini-key-input").value.trim();
+            if (!k) return showBanner("Please enter a valid API key.", "warn");
+            state.sessionGeminiApiKey = k;
+            closeModal();
+            if (onSuccessCallback) onSuccessCallback();
+          }
+        },
+        { label: "Cancel", onClick: closeModal }
+      ]);
+    }
+
+    async function renderPdfPagesToJpegBase64(file, pageSpecStr) {
+      const pdfjsLib = await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.60/pdf.min.mjs");
+      pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.8.60/pdf.worker.min.mjs";
+      const buf = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      const total = pdf.numPages;
+
+      let pages = [];
+      if (!pageSpecStr || pageSpecStr.trim().toLowerCase() === "all") {
+        for (let p = 1; p <= Math.min(total, 8); p++) pages.push(p);
+      } else {
+        const s = new Set();
+        pageSpecStr.split(",").forEach((part) => {
+          const t = part.trim();
+          if (t.includes("-")) {
+            const [a, b] = t.split("-").map(Number);
+            for (let p = Math.max(1, a); p <= Math.min(total, b); p++) s.add(p);
+          } else {
+            const p = Number(t);
+            if (p >= 1 && p <= total) s.add(p);
+          }
+        });
+        pages = [...s].sort((x, y) => x - y);
+      }
+
+      const out = [];
+      for (const pNum of pages) {
+        const page = await pdf.getPage(pNum);
+        const vp = page.getViewport({ scale: 2.0 });
+        const canvas = document.createElement("canvas");
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp }).promise;
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+        out.push({ mimeType: "image/jpeg", data: dataUrl.split(",")[1] });
+      }
+      return out;
+    }
+
+    function fileToBase64Raw(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function startAiDrawingFlowWithFile(file, apiKey) {
+      try {
+        let imageParts = [];
+        if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+          const spec = prompt("Enter PDF page numbers to extract (e.g. '1, 3-7' or 'all'):", "1-5");
+          if (spec === null) return;
+          showBanner(`Rendering PDF pages from '${file.name}'...`, "info");
+          const imgs = await renderPdfPagesToJpegBase64(file, spec);
+          if (!imgs.length) return showBanner("No valid PDF pages selected.", "warn");
+          imageParts = imgs.map((im) => ({ inline_data: { mime_type: im.mimeType, data: im.data } }));
+        } else {
+          showBanner(`Preparing image '${file.name}' for Gemini extraction...`, "info");
+          const b64 = await fileToBase64Raw(file);
+          imageParts = [{ inline_data: { mime_type: file.type || "image/png", data: b64 } }];
+        }
+
+        const promptText = `
+Extract electrical feed topology, voltage, neutral presence, title block metadata, and all loads from this drawing.
+Rules:
+1. Do NOT do mental math; copy numbers verbatim.
+2. MOTOR FLA PRIORITY: If FLA/Amps is given for a motor/VFD (even with HP/kW), use FLA as primary_rating_value with primary_rating_unit="Amps (FLA)" and set printed_amps.
+3. FEEDER CIRCUIT BREAKER RULE: If a branch/feeder circuit breaker feeds a sub-panel or downstream load without a separate load rating, set category="Feeder Circuit Breaker", is_feeder_breaker=true, breaker_trip_amps, primary_rating_value=breaker_trip_amps, and primary_rating_unit="Amps (FLA)".
+4. DIFFERENT VOLTAGE/PHASE -> CONTROL LOAD: If a load's voltage or phase differs from the main feed (e.g., 120VAC or 24VDC on a 480VAC 3-phase feed, especially via a step-down transformer), set category="Isolated Control Load" and control_bus_label (e.g. "120 VAC" or "24 VDC").
+`.trim();
+
+        const models = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
+        let extractedObj = null;
+        let lastErrMsg = "";
+
+        for (const mId of models) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${mId}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [...imageParts, { text: promptText }] }],
+              generationConfig: { response_mime_type: "application/json", temperature: 0.0 }
+            })
+          });
+          const data = await resp.json();
+          if (resp.ok) {
+            const rawTxt = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (rawTxt) {
+              extractedObj = JSON.parse(rawTxt);
+              break;
+            }
+          } else {
+            lastErrMsg = data?.error?.message || `HTTP ${resp.status}`;
+          }
+        }
+
+        if (!extractedObj) throw new Error(lastErrMsg || "No extraction returned.");
+        const { warnings, payload } = convertAiExtractionPayload(extractedObj);
+        applyProjectPayload(payload, file.name);
+        showBanner(
+          warnings.length ? `AI imported '${file.name}' with ${warnings.length} review note(s).` : `AI imported '${file.name}' cleanly.`,
+          warnings.length ? "warn" : "info"
+        );
+      } catch (err) {
+        showBanner(`AI Drawing Import failed: ${err.message}`, "error");
+      }
+    }
+
+    function downloadTextFile(filename, mime, content) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCsv() {
+      const { supplyStr } = getFeedVoltages();
+      const rows = [
+        ["ELECTRICAL LOAD & UL 508A SIZING EXPORT"],
+        ["Main Supply", supplyStr],
+        ["Max Line Current (FLA)", document.getElementById("metric-fla").textContent],
+        ["Largest Motor FLA", document.getElementById("metric-largest-motor").textContent],
+        ["Governing Feeder MCA", document.getElementById("metric-mca").textContent],
+        ["Phase Conductor", document.getElementById("metric-wire-phase").textContent],
+        ["Neutral Conductor", document.getElementById("metric-wire-neutral").textContent],
+        ["Main Circuit Breaker", document.getElementById("metric-main-cb").textContent],
+        ["Max Feeder OCPD Ceiling", document.getElementById("metric-max-ocpd").textContent],
+        [],
+        ["MOTOR LOADS"],
+        ["Description", "Phase", "Qty", "Unit FLA (A)", "Total FLA (A)"],
+        ...state.motorInventory.map((m) => [m._displayDesc || m.custom_prefix, m.phase, m.qty, (m._unitFla || 0).toFixed(2), (m._totalFla || 0).toFixed(2)]),
+        [],
+        ["GENERIC / FEEDER CB / TRANSFORMER LOADS"],
+        ["Description", "Phase", "Qty", "Unit Amps (A)", "Total Amps (A)", "Continuous?"],
+        ...state.genericInventory.map((g) => [g._displayDesc || g.custom_prefix, g.phase, g.qty, (g._unitFla || 0).toFixed(2), (g._totalFla || 0).toFixed(2), g.continuous]),
+        [],
+        ["ISOLATED CONTROL VOLTAGE BUSES"],
+        ["Bus", "Items", "Connected Current", "Connected Power", "Recommended Min Supply (125%)"],
+        ...state.controlBusSummary.map((b) => [b.bus, b.items, b.totalAmpsStr, b.totalPwrStr, b.recSupply])
+      ];
+      const csvStr = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+      downloadTextFile("electrical_load_report.csv", "text/csv;charset=utf-8;", csvStr);
+      showBanner("Exported electrical_load_report.csv", "info");
+    }
+
+    function exportHtmlReport() {
+      const { supplyStr } = getFeedVoltages();
+      const npText = escapeHtml(getRenderedNameplateText());
+      const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>UL 508A Load Report</title><style>
+        body{font-family:Inter,Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:32px}
+        .wrap{max-width:960px;margin:0 auto;background:#fff;padding:28px;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.06)}
+        pre{background:#0b1120;color:#22c55e;padding:16px;border-radius:8px;font-family:monospace}
+        table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+        th,td{border-bottom:1px solid #e2e8f0;padding:8px;text-align:left} th{background:#f1f5f9}
+      </style></head><body><div class="wrap">
+        <h1>Electrical Load &amp; UL 508A Sizing Report</h1>
+        <p><strong>Main Supply:</strong> ${escapeHtml(supplyStr)}</p>
+        <h2>UL 508A Title Block</h2><pre>${npText}</pre>
+        <h2>Summary</h2>
+        <table>
+          <tr><th>Panel FLA</th><td>${escapeHtml(document.getElementById("metric-fla").textContent)}</td></tr>
+          <tr><th>Largest Motor FLA</th><td>${escapeHtml(document.getElementById("metric-largest-motor").textContent)}</td></tr>
+          <tr><th>Governing MCA</th><td>${escapeHtml(document.getElementById("metric-mca").textContent)}</td></tr>
+          <tr><th>Phase Conductor</th><td>${escapeHtml(document.getElementById("metric-wire-phase").textContent)}</td></tr>
+          <tr><th>Neutral Conductor</th><td>${escapeHtml(document.getElementById("metric-wire-neutral").textContent)}</td></tr>
+          <tr><th>Main Circuit Breaker</th><td>${escapeHtml(document.getElementById("metric-main-cb").textContent)}</td></tr>
+          <tr><th>Max Feeder OCPD Ceiling</th><td>${escapeHtml(document.getElementById("metric-max-ocpd").textContent)}</td></tr>
+        </table>
+      </div></body></html>`;
+      downloadTextFile("electrical_load_report.html", "text/html;charset=utf-8;", html);
+      showBanner("Exported electrical_load_report.html", "info");
+    }
+
+    // =========================================================================
+    // EVENT BINDINGS & INITIALIZATION
+    // =========================================================================
+    function initApp() {
+      const presetSel = document.getElementById("feed-preset");
+      presetSel.innerHTML = Object.keys(FEED_PRESETS).map((k) => `<option value="${escapeAttr(k)}">${escapeHtml(k)}</option>`).join("");
+      presetSel.value = "480Y/277V 3-Phase 4W (With Neutral)";
+
+      presetSel.addEventListener("change", () => {
+        const p = FEED_PRESETS[presetSel.value];
+        if (!p) return;
+        state.feedMode = p.mode;
+        state.systemVoltage = p.voltage;
+        state.hasNeutral = p.hasNeutral;
+        document.getElementById("feed-mode").value = p.mode;
+        document.getElementById("system-voltage").value = p.voltage;
+        document.getElementById("has-neutral").checked = p.hasNeutral;
+        syncFeedControls();
+      });
+
+      document.getElementById("feed-mode").addEventListener("change", (e) => {
+        state.feedMode = e.target.value;
+        syncFeedControls();
+      });
+
+      document.getElementById("system-voltage").addEventListener("input", (e) => {
+        state.systemVoltage = e.target.value;
+        recalculateAll();
+      });
+
+      document.getElementById("has-neutral").addEventListener("change", (e) => {
+        state.hasNeutral = e.target.checked;
+        syncFeedControls();
+      });
+
+      document.getElementById("btn-auto-fix-phases").addEventListener("click", () => {
+        const allowed = getAllowedPhases();
+        const fallback3 = allowed.includes("3-Phase (Balanced)") ? "3-Phase (Balanced)" : allowed[0];
+        const fallback1 = allowed.includes("1-Phase L-L (Phase A-B)") ? "1-Phase L-L (Phase A-B)" : allowed[0];
+        state.motorInventory.forEach((m) => {
+          if (!allowed.includes(m.phase)) m.phase = m.phase.includes("3-Phase") ? fallback3 : fallback1;
+        });
+        state.genericInventory.forEach((g) => {
+          if (!allowed.includes(g.phase)) g.phase = g.phase.includes("3-Phase") ? fallback3 : fallback1;
+        });
+        recalculateAll();
+        showBanner("Reassigned incompatible load phases to valid phases for the active feed.", "info");
+      });
+
+      // Tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.dataset.tab;
+          document.querySelectorAll(".tab-btn").forEach((b) => {
+            b.classList.remove("active-tab", "bg-blue-900", "text-white");
+            b.classList.add("bg-slate-50", "text-slate-700");
+          });
+          btn.classList.remove("bg-slate-50", "text-slate-700");
+          btn.classList.add("active-tab");
+
+          document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
+          document.getElementById(`panel-${target}`).classList.remove("hidden");
+          if (target === "waveforms") drawWaveforms();
+        });
+      });
+
+      // Motor inputs
+      document.querySelectorAll('input[name="m-input-type"]').forEach((r) => {
+        r.addEventListener("change", () => {
+          const isPwr = r.value === "power";
+          document.getElementById("lbl-m-val").textContent = isPwr ? "Motor Power" : "Nameplate FLA (A)";
+          document.getElementById("m-unit-wrap").classList.toggle("hidden", !isPwr);
+          document.getElementById("m-eff-wrap").classList.toggle("hidden", !isPwr);
+        });
+      });
+
+      document.getElementById("btn-add-motor").addEventListener("click", () => {
+        const type = document.querySelector('input[name="m-input-type"]:checked').value;
+        const pVal = parseFloat(document.getElementById("m-val").value);
+        const qty = parseInt(document.getElementById("m-qty").value, 10);
+        const pf = parseFloat(document.getElementById("m-pf").value) || 0.85;
+        const eff = parseFloat(document.getElementById("m-eff").value) || 0.90;
+        if (!(pVal > 0) || !(qty >= 1) || !(pf > 0 && pf <= 1)) {
+          showBanner("Enter a valid positive motor rating, quantity, and PF.", "error");
+          return;
+        }
+        state.motorInventory.push({
+          type,
+          phase: document.getElementById("m-phase").value,
+          p_val: pVal,
+          unit: type === "power" ? document.getElementById("m-unit").value : "Amps (FLA)",
+          pf,
+          eff,
+          qty,
+          custom_prefix: document.getElementById("m-desc").value.trim(),
+          is_motor: true
+        });
+        document.getElementById("m-val").value = "";
+        document.getElementById("m-desc").value = "";
+        recalculateAll();
+      });
+
+      document.getElementById("btn-m-edit").addEventListener("click", () => {
+        const idxs = Array.from(state.selectedMotors);
+        if (!idxs.length) return showBanner("Select a motor row first.", "warn");
+        if (idxs.length > 1) return openBulkEditMotorsModal();
+        editMotorRow(idxs[0]);
+      });
+      document.getElementById("btn-m-bulk").addEventListener("click", openBulkEditMotorsModal);
+      document.getElementById("btn-m-select-all").addEventListener("click", () => {
+        state.selectedMotors = new Set(state.motorInventory.map((_, i) => i));
+        recalculateAll();
+      });
+      document.getElementById("btn-m-remove").addEventListener("click", () => {
+        const sorted = Array.from(state.selectedMotors).sort((a, b) => b - a);
+        sorted.forEach((i) => state.motorInventory.splice(i, 1));
+        state.selectedMotors.clear();
+        recalculateAll();
+      });
+
+      // Generic / Feeder CB / Xfmr inputs
+      const gTypeSel = document.getElementById("g-type");
+      gTypeSel.addEventListener("change", () => {
+        const t = gTypeSel.value;
+        const xfRow = document.getElementById("g-xfmr-row");
+        xfRow.classList.toggle("hidden", t !== "Transformer");
+        xfRow.classList.toggle("grid", t === "Transformer");
+        document.getElementById("lbl-g-val").textContent = t === "Feeder Breaker (Sub-Feed)" ? "Breaker Size" : "Load Rating";
+        if (t === "Feeder Breaker (Sub-Feed)") {
+          document.getElementById("g-unit").value = "Amps (FLA)";
+          document.getElementById("g-cont").checked = false;
+        } else if (t === "Transformer" && document.getElementById("g-unit").value === "kW") {
+          document.getElementById("g-unit").value = "VA";
+        }
+      });
+
+      document.getElementById("btn-add-generic").addEventListener("click", () => {
+        const pVal = parseFloat(document.getElementById("g-val").value);
+        const qty = parseInt(document.getElementById("g-qty").value, 10);
+        const secV = parseFloat(document.getElementById("g-sec-v").value) || 120;
+        if (!(pVal > 0) || !(qty >= 1)) {
+          showBanner("Enter a valid positive load/breaker rating and quantity.", "error");
+          return;
+        }
+        state.genericInventory.push({
+          custom_prefix: document.getElementById("g-desc").value.trim(),
+          load_type: gTypeSel.value,
+          phase: document.getElementById("g-phase").value,
+          p_val: pVal,
+          unit: document.getElementById("g-unit").value,
+          qty,
+          continuous: document.getElementById("g-cont").checked ? "YES" : "NO",
+          sec_volts: secV,
+          sec_phase: document.getElementById("g-sec-ph").value,
+          is_motor: false
+        });
+        document.getElementById("g-val").value = "";
+        document.getElementById("g-desc").value = "";
+        recalculateAll();
+      });
+
+      document.getElementById("btn-g-edit").addEventListener("click", () => {
+        const idxs = Array.from(state.selectedGenerics);
+        if (!idxs.length) return showBanner("Select a load row first.", "warn");
+        if (idxs.length > 1) return openBulkEditGenericsModal();
+        editGenericRow(idxs[0]);
+      });
+      document.getElementById("btn-g-bulk").addEventListener("click", openBulkEditGenericsModal);
+      document.getElementById("btn-g-select-all").addEventListener("click", () => {
+        state.selectedGenerics = new Set(state.genericInventory.map((_, i) => i));
+        recalculateAll();
+      });
+      document.getElementById("btn-g-remove").addEventListener("click", () => {
+        const sorted = Array.from(state.selectedGenerics).sort((a, b) => b - a);
+        sorted.forEach((i) => state.genericInventory.splice(i, 1));
+        state.selectedGenerics.clear();
+        recalculateAll();
+      });
+
+      // Control inputs
+      document.getElementById("btn-add-control").addEventListener("click", () => {
+        try {
+          const parsed = parseControlBus(document.getElementById("c-bus").value);
+          const val = parseFloat(document.getElementById("c-val").value);
+          const qty = parseInt(document.getElementById("c-qty").value, 10);
+          if (!(val > 0) || !(qty >= 1)) throw new Error("Enter valid positive draw and quantity.");
+          const desc = document.getElementById("c-desc").value.trim() || `${parsed.bus} Control Device`;
+          state.controlInventory.push({
+            bus: parsed.bus,
+            volts: parsed.volts,
+            isAc: parsed.isAc,
+            val,
+            unit: document.getElementById("c-unit").value,
+            qty,
+            desc
+          });
+          document.getElementById("c-val").value = "";
+          document.getElementById("c-desc").value = "";
+          recalculateAll();
+        } catch (err) {
+          showBanner(err.message, "error");
+        }
+      });
+
+      document.getElementById("btn-c-edit").addEventListener("click", () => {
+        const idxs = Array.from(state.selectedControls);
+        if (!idxs.length) return showBanner("Select a control load first.", "warn");
+        if (idxs.length > 1) return openBulkEditControlsModal();
+        editControlRow(idxs[0]);
+      });
+      document.getElementById("btn-c-bulk").addEventListener("click", openBulkEditControlsModal);
+      document.getElementById("btn-c-select-all").addEventListener("click", () => {
+        state.selectedControls = new Set(state.controlInventory.map((_, i) => i));
+        recalculateAll();
+      });
+      document.getElementById("btn-c-remove").addEventListener("click", () => {
+        const sorted = Array.from(state.selectedControls).sort((a, b) => b - a);
+        sorted.forEach((i) => state.controlInventory.splice(i, 1));
+        state.selectedControls.clear();
+        recalculateAll();
+      });
+
+      // Waveform listeners
+      ["wf-a", "wf-b", "wf-c", "wf-n", "wf-vref"].forEach((id) => {
+        document.getElementById(id).addEventListener("change", drawWaveforms);
+      });
+      document.querySelectorAll('input[name="wf-scale"], input[name="wf-cycles"], input[name="wf-freq"]').forEach((r) => {
+        r.addEventListener("change", drawWaveforms);
+      });
+      window.addEventListener("resize", drawWaveforms);
+
+      // Title block listeners
+      const tbBindings = [
+        ["tb-ul-file", "ul_file"],
+        ["tb-job-num", "job_num"],
+        ["tb-serial-num", "serial_num"],
+        ["tb-customer", "customer"],
+        ["tb-mfg-date", "mfg_date"],
+        ["tb-sccr", "sccr"],
+        ["tb-enclosure", "enclosure_type"],
+        ["tb-drawings", "drawings"]
+      ];
+      tbBindings.forEach(([elId, key]) => {
+        const el = document.getElementById(elId);
+        const evName = el.tagName === "SELECT" ? "change" : "input";
+        el.addEventListener(evName, () => {
+          state.titleBlock[key] = el.value;
+          updateTitleBlockPreview();
+        });
+      });
+
+      document.getElementById("btn-edit-all-tb").addEventListener("click", openEditAllNameplateModal);
+      document.getElementById("btn-copy-tb").addEventListener("click", copyNameplateClipboard);
+
+      // File / Export / Modal actions
+      document.getElementById("btn-new-project").addEventListener("click", () => {
+        state.motorInventory = [];
+        state.genericInventory = [];
+        state.controlInventory = [];
+        state.nameplateCustomValues = {};
+        state.prevMainCbVal = 0;
+        state.prevPanelFlaVal = 0;
+        state.prevSupplyStr = "";
+        state.upsizeNotice = "";
+        state.projectTitle = "[Untitled]";
+        document.getElementById("project-status-badge").textContent = "Project: [Untitled]";
+        presetSel.value = "480Y/277V 3-Phase 4W (With Neutral)";
+        state.feedMode = "3-Phase";
+        state.systemVoltage = "480";
+        state.hasNeutral = true;
+        document.getElementById("feed-mode").value = "3-Phase";
+        document.getElementById("system-voltage").value = "480";
+        document.getElementById("has-neutral").checked = true;
+        syncFeedControls();
+        showBanner("Started a fresh project.", "info");
+      });
+
+      document.getElementById("btn-save-json").addEventListener("click", () => {
+        const payload = buildProjectPayload();
+        downloadTextFile("electrical_load_project.json", "application/json;charset=utf-8;", JSON.stringify(payload, null, 2));
+        showBanner("Saved project JSON (electrical_load_project.json).", "info");
+      });
+
+      const fileInput = document.getElementById("file-json-input");
+      document.getElementById("btn-open-json").addEventListener("click", () => fileInput.click());
+
+      const drawingInput = document.getElementById("file-drawing-input");
+      document.getElementById("btn-ai-import-drawing").addEventListener("click", () => {
+        if (!state.sessionGeminiApiKey) {
+          openApiKeyModal(() => drawingInput.click());
+        } else {
+          drawingInput.click();
+        }
+      });
+
+      drawingInput.addEventListener("change", (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const apiKey = state.sessionGeminiApiKey;
+        drawingInput.value = "";
+        startAiDrawingFlowWithFile(file, apiKey);
+      });
+
+      fileInput.addEventListener("change", (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (Array.isArray(parsed.loads)) {
+              const { warnings, payload } = convertAiExtractionPayload(parsed);
+              applyProjectPayload(payload, file.name);
+              showBanner(warnings.length ? `Imported AI JSON with ${warnings.length} note(s).` : `Imported AI JSON '${file.name}'.`, warnings.length ? "warn" : "info");
+            } else {
+              applyProjectPayload(parsed, file.name);
+              showBanner(`Loaded project '${file.name}'.`, "info");
+            }
+          } catch (err) {
+            showBanner(`Failed to parse JSON: ${err.message}`, "error");
+          }
+        };
+        reader.readAsText(file);
+        fileInput.value = "";
+      });
+
+      document.getElementById("btn-import-ai-json").addEventListener("click", openImportAiOrProjectModal);
+      document.getElementById("btn-export-csv").addEventListener("click", exportCsv);
+      document.getElementById("btn-export-html").addEventListener("click", exportHtmlReport);
+      document.getElementById("btn-print-report").addEventListener("click", () => window.print());
+      document.getElementById("btn-dismiss-banner").addEventListener("click", () => document.getElementById("status-banner").classList.add("hidden"));
+      document.getElementById("btn-modal-close").addEventListener("click", closeModal);
+      document.getElementById("modal-backdrop").addEventListener("click", (e) => {
+        if (e.target.id === "modal-backdrop") closeModal();
+      });
+
+      syncFeedControls();
+    }
+
+    window.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
