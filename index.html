@@ -1515,6 +1515,7 @@
               xfmr_secondary_volts: { type: "NUMBER", nullable: true },
               xfmr_secondary_three_phase: { type: "BOOLEAN", nullable: true },
               control_bus_label: { type: "STRING", nullable: true },
+              rating_is_combined_total: { type: "BOOLEAN", nullable: true },
               is_continuous: { type: "BOOLEAN", nullable: true },
               confidence: { type: "NUMBER", nullable: true },
               is_blurry_or_occluded: { type: "BOOLEAN", nullable: true },
@@ -2273,7 +2274,10 @@ Allowed values:
 - primary_rating_unit / rating_unit: "HP" | "kW" | "W" | "kVA" | "VA" | "Amps (FLA)" | "mA"
 Rules:
 0. If an "Embedded text layer" is provided for a page, copy tags, ratings, voltages and part numbers from it character-for-character (it is exact). Use the image only to understand layout, which device a rating belongs to, and feeder/wiring relationships.
-1. SCHEMATIC LOADS ('loads'): Do NOT perform mental math; copy printed schematic ratings verbatim. Do NOT put BOM table rows directly into 'loads'—put BOM table rows into 'bom_items' so we can cross-check tag discrepancies without double-counting.
+1. SCHEMATIC LOADS ('loads'): Copy printed schematic ratings verbatim without multiplying or summing across rows unless noted below. Do NOT put BOM table rows directly into 'loads'—put BOM table rows into 'bom_items' so we can cross-check tag discrepancies without double-counting.
+1b. QUANTITY vs. PER-UNIT RATING (CRITICAL — NO DOUBLE MULTIPLICATION): The calculator computes Total = quantity * primary_rating_value. Therefore, primary_rating_value MUST ALWAYS be the SINGLE-UNIT (per-item) rating, NEVER the already-summed total of 'quantity' items!
+   - Example (parallel heater bank): If a schematic shows 4 parallel 600 W heater elements (e.g., H1491 600W, H1511 600W, H1531 600W, H1551 600W) under one breaker/SSR, set quantity=4 and primary_rating_value=600 (unit rating = 600 W; calculator computes 4 × 600 W = 2400 W).
+   - If you instead report a combined assembly total (e.g., 2400 W across 4 elements), set quantity=1 OR set rating_is_combined_total=true so the calculator does not multiply 2400 W × 4 again.
 2. IN-DRAWING BOM ('bom_items'): If any page contains a Bill of Materials / Component Schedule table, extract active power-consuming or power-converting devices (motors, VFDs, heaters, transformers, power supplies, PLCs, HMIs, Ethernet switches, fans, relays/solenoids with notable draw) into 'bom_items' with their exact printed device_tag, manufacturer, part_number, description, rated_voltage, is_dc, and rating_value/rating_unit. If the BOM prints a known catalog/part number (e.g. PULS, Allen-Bradley, Siemens, Mean Well) without printing watts/amps in the BOM text, you may provide typical datasheet power draw ONLY if you set is_estimated_from_part_number=true. Skip passive hardware (terminals, fuses, breakers, wire duct, DIN rail, enclosures, cables).
 3. MOTOR FLA PRIORITY: If FLA/Amps is printed for a motor/VFD (even alongside HP or kW), set primary_rating_value to the printed FLA, primary_rating_unit="Amps (FLA)", and set printed_amps.
 4. FEEDER CIRCUIT BREAKER RULE: If a branch/feeder circuit breaker feeds a sub-panel or downstream enclosure without a separate load rating, set category="Feeder Circuit Breaker", is_feeder_breaker=true, breaker_trip_amps, primary_rating_value=breaker_trip_amps, and primary_rating_unit="Amps (FLA)". Do NOT include the main incoming panel disconnect as a load.
@@ -2707,6 +2711,11 @@ Rules:
         if (!(rVal > 0) || !rUnit) {
           warnings.push(`${tag}: Skipped — no load rating or breaker trip amps found on schematic or BOM.`);
           return;
+        }
+        if (item.rating_is_combined_total && qty > 1 && rVal > 0) {
+          const perUnit = Number((rVal / qty).toFixed(4));
+          warnings.push(`${tag}: Rating (${rVal} ${rUnit}) was marked as combined total for Qty ${qty} -> normalized to per-unit ${perUnit} ${rUnit}.`);
+          rVal = perUnit;
         }
         if (rUnit === "mA") { rUnit = "Amps (FLA)"; rVal /= 1000; }
         else if (rUnit === "HP") { rUnit = "W"; rVal *= 746; }
